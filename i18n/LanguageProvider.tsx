@@ -7,7 +7,12 @@ type LanguageContextValue = {
   t: Translation;
   formatDate: (isoDate: string) => string;
   formatRiel: (amount: number) => string;
+  /** Formats an amount in its transaction currency (KHR as riel, others as "1,234.50 USD"). */
+  formatAmount: (amount: number, currency: string) => string;
 };
+
+const groupThousands = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const formatRiel = (amount: number) => `${groupThousands(amount.toString())} ៛`;
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
@@ -25,7 +30,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         const [year, month, day] = isoDate.split('-').map(Number);
         return `${day} ${t.months[month - 1]} ${year}`;
       },
-      formatRiel: (amount) => `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')} ៛`,
+      formatRiel,
+      formatAmount: (amount, currency) => {
+        if (!currency || currency === 'KHR') return formatRiel(amount);
+        const [whole, cents] = amount.toFixed(2).split('.');
+        return `${groupThousands(whole)}.${cents} ${currency}`;
+      },
     };
   }, [language]);
 

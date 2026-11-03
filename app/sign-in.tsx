@@ -1,9 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
 import {
+  CameraView,
+  scanFromURLAsync,
+  useCameraPermissions,
+  type BarcodeScanningResult,
+} from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +31,8 @@ export default function SignInScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const { t } = useLanguage();
   const [scanned, setScanned] = useState(false);
+  // Text of a rejected code, shown so the code's format can be checked.
+  const [rejectedText, setRejectedText] = useState('');
   // The camera can emit several scan events before the re-render unmounts it.
   const scanLock = useRef(false);
 
@@ -32,6 +41,8 @@ export default function SignInScreen() {
     scanLock.current = true;
     const profile = parseProfileQr(data);
     if (!profile) {
+      console.warn('Rejected sign-in QR:', data);
+      setRejectedText(data);
       setScanned(true);
       return;
     }
@@ -39,15 +50,45 @@ export default function SignInScreen() {
       await saveProfileDetails(profile);
       // A new sign-in starts without the previous account's photo.
       removeProfilePhoto();
-      router.replace('/(tabs)');
+      router.replace('/');
     } catch (error) {
       console.error('Unable to save scanned profile.', error);
       setScanned(true);
     }
   };
 
+  // billflow://sign-in?code=<same text as the QR> signs in without the camera.
+  const { code } = useLocalSearchParams<{ code?: string }>();
+  useEffect(() => {
+    // Deferred so the handler's state updates happen outside the effect body.
+    if (code) Promise.resolve().then(() => handleCodeScanned({ data: code } as BarcodeScanningResult));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
+
+  // Zoom helps when the code is small or far away (e.g. on a monitor).
+  const [zoomed, setZoomed] = useState(false);
+
+  // Fallback when the live camera can't read the code: pick a photo or screenshot of it.
+  const scanFromPhoto = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1 });
+      if (result.canceled) return;
+      const [code] = await scanFromURLAsync(result.assets[0].uri, ['qr']);
+      if (code) {
+        scanLock.current = false;
+        await handleCodeScanned(code);
+      } else {
+        Alert.alert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
+      }
+    } catch (error) {
+      console.error('Unable to scan QR from photo.', error);
+      Alert.alert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
+    }
+  };
+
   const rescan = () => {
     scanLock.current = false;
+    setRejectedText('');
     setScanned(false);
   };
 
@@ -75,11 +116,21 @@ export default function SignInScreen() {
                 <CameraView
                   barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
                   onBarcodeScanned={handleCodeScanned}
+                  zoom={zoomed ? 0.35 : 0}
                   style={StyleSheet.absoluteFill}
                 />
                 <View pointerEvents="none" style={styles.scanTarget}>
                   <View style={styles.scanLine} />
                 </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={zoomed ? t.signIn.zoomOut : t.signIn.zoomIn}
+                  onPress={() => setZoomed((value) => !value)}
+                  style={styles.zoomButton}
+                >
+                  <Ionicons name={zoomed ? 'remove' : 'add'} size={16} color="#ffffff" />
+                  <Text style={styles.zoomButtonText}>{zoomed ? '1x' : '2x'}</Text>
+                </Pressable>
               </View>
             ) : (
               <View style={styles.cameraPlaceholder}>
@@ -104,6 +155,11 @@ export default function SignInScreen() {
                       ? t.signIn.pointCamera
                       : t.signIn.allowHint}
                 </Text>
+                {scanned && rejectedText !== '' && (
+                  <Text selectable numberOfLines={4} style={styles.cameraHint}>
+                    {rejectedText}
+                  </Text>
+                )}
                 {!permission?.granted && (
                   <Pressable
                     accessibilityRole="button"
@@ -129,6 +185,15 @@ export default function SignInScreen() {
             )}
           </View>
 
+          <Pressable
+            accessibilityRole="button"
+            onPress={scanFromPhoto}
+            style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="image-outline" size={18} color={c.primary} />
+            <Text style={styles.photoButtonText}>{t.signIn.scanFromPhoto}</Text>
+          </Pressable>
+
           <View style={styles.secureNote}>
             <Ionicons name="shield-checkmark-outline" size={19} color="#7188ad" />
             <Text style={styles.secureNoteText}>{t.signIn.secureNote}</Text>
@@ -144,6 +209,32 @@ const createStyles = (c: AccentColors) =>
   safeArea: { backgroundColor: '#f5f9ff', flex: 1 },
   background: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 20, paddingTop: 16 },
+  zoomButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 40, 79, 0.6)',
+    borderRadius: 16,
+    bottom: 10,
+    flexDirection: 'row',
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    position: 'absolute',
+    right: 10,
+  },
+  zoomButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+  photoButton: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderColor: c.primary,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+  },
+  photoButtonText: { color: c.primary, fontSize: 14, fontWeight: '600' },
   brand: { alignItems: 'center', flexDirection: 'row', justifyContent: 'center', marginBottom: 30, marginTop: 8 },
   brandIcon: {
     alignItems: 'center',

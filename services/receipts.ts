@@ -1,7 +1,7 @@
 import { rangeDates, type DateRange } from "./dateRange";
+import { withOfflineCache } from "./offlineCache";
 
-// Production: https://apis.banhji.com/transaction-billing/txn/institute
-const TXN_LIST_URL = "https://dev-apis.banhji.com/transaction-billing/txn/institute";
+const TXN_LIST_URL = "https://apis.banhji.com/transaction-billing/txn/institute";
 
 export type Receipt = {
   id: string;
@@ -23,7 +23,7 @@ type TxnListItem = {
   paymentOption?: { name?: string };
 };
 
-export async function getReceipts(
+async function fetchReceipts(
   instituteId: string,
   customerId: string,
   range: DateRange,
@@ -56,4 +56,13 @@ export async function getReceipts(
     amountInRiel: item.paidAmount,
     method: item.paymentOption?.name ?? "",
   }));
+}
+
+/** Receipts for the customer; falls back to the last saved copy when offline. */
+export function getReceipts(
+  instituteId: string,
+  customerId: string,
+  range: DateRange,
+): Promise<Receipt[]> {
+  return withOfflineCache(`receipts-${instituteId}-${customerId}-${range}`, () => fetchReceipts(instituteId, customerId, range));
 }

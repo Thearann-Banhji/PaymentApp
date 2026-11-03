@@ -6,6 +6,10 @@ export type Invoice = {
   reference: string;
   date: string;
   amountInRiel: number;
+  /** Transaction currency of the invoice (USD or KHR). */
+  currency?: string;
+  /** Invoice value in USD (base currency). */
+  amountUsd?: number;
 };
 
 export const invoices: Invoice[] = [

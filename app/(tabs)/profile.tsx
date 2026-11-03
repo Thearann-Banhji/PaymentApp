@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  AppState,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -17,7 +19,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
-import { saveProfileDetails, useProfileDetails } from '../../hooks/useProfileDetails';
+import {
+  getProfileDetails,
+  hasPendingSync,
+  saveProfileDetails,
+  setPendingSync,
+  signOut,
+  useProfileDetails,
+} from '../../hooks/useProfileDetails';
+import { fetchCustomerContact, isNetworkError, updateCustomerContact } from '../../services/customers';
 import { pickProfilePhoto, removeProfilePhoto, useProfilePhoto } from '../../hooks/useProfilePhoto';
 import { useLanguage } from '../../i18n/LanguageProvider';
 import {
@@ -46,11 +56,54 @@ export default function ProfileScreen() {
   const profile = useProfileDetails();
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [draftAltName, setDraftAltName] = useState('');
   const [draftPhone, setDraftPhone] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Sends an offline edit first, then refreshes name and phone from the customer
+  // record (as billz's customer page loads it). Runs on open and on returning to the app.
+  useEffect(() => {
+    let cancelled = false;
+    const sync = async () => {
+      const current = getProfileDetails();
+      try {
+        if (hasPendingSync()) {
+          await updateCustomerContact(current.institute, current.id, {
+            name: current.name,
+            alternativeName: current.alternativeName,
+            phone: current.phone,
+          });
+          setPendingSync(false);
+          return;
+        }
+        const contact = await fetchCustomerContact(current.institute, current.id);
+        if (cancelled || hasPendingSync()) return;
+        const next = {
+          ...(contact.name && contact.name !== current.name && { name: contact.name }),
+          ...(contact.alternativeName !== current.alternativeName && {
+            alternativeName: contact.alternativeName,
+          }),
+          ...(contact.phone && contact.phone !== current.phone && { phone: contact.phone }),
+        };
+        if (Object.keys(next).length) await saveProfileDetails(next);
+      } catch (error) {
+        console.warn('Unable to sync customer profile.', error);
+      }
+    };
+    sync();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => {
+      cancelled = true;
+      subscription.remove();
+    };
+  }, [profile.institute, profile.id]);
 
   const openEditor = () => {
     setDraftName(profile.name);
+    setDraftAltName(profile.alternativeName);
     setDraftPhone(localDigits(profile.phone));
     setFormError(null);
     setEditing(true);
@@ -59,15 +112,37 @@ export default function ProfileScreen() {
   const saveDetails = async () => {
     const name = draftName.trim().replace(/\s+/g, ' ');
     if (!name) return setFormError(t.profile.nameRequired);
+    const alternativeName = draftAltName.trim().replace(/\s+/g, ' ');
     // Cambodian numbers: 8–9 digits after dropping the leading 0 (099765431 -> 99765431).
     const local = localDigits(draftPhone);
     if (local.length < 8 || local.length > 9) return setFormError(t.profile.phoneInvalid);
+    if (saving) return;
+    const phone = `${COUNTRY_CODE}${local}`;
+    setSaving(true);
+    setFormError(null);
     try {
-      await saveProfileDetails({ name, phone: `${COUNTRY_CODE}${local}` });
+      await updateCustomerContact(profile.institute, profile.id, { name, alternativeName, phone });
+      setPendingSync(false);
+      await saveProfileDetails({ name, alternativeName, phone });
       setEditing(false);
     } catch (error) {
+      if (isNetworkError(error)) {
+        // Offline: keep the edit on this phone and send it once back online.
+        try {
+          await saveProfileDetails({ name, alternativeName, phone });
+          setPendingSync(true);
+          setEditing(false);
+          Alert.alert(t.profile.editProfile, t.profile.savedOffline);
+        } catch (saveError) {
+          console.error('Unable to save profile.', saveError);
+          setFormError(t.profile.saveFailed);
+        }
+        return;
+      }
       console.error('Unable to save profile.', error);
       setFormError(t.profile.saveFailed);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -125,6 +200,9 @@ export default function ProfileScreen() {
               </View>
             </Pressable>
             <Text style={styles.customerName}>{profile.name}</Text>
+            {!!profile.alternativeName && (
+              <Text style={styles.customerCaption}>{profile.alternativeName}</Text>
+            )}
             <Text style={styles.customerCaption}>{t.profile.caption}</Text>
             <Pressable
               accessibilityRole="button"
@@ -187,7 +265,10 @@ export default function ProfileScreen() {
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.replace('/sign-in')}
+            onPress={() => {
+              signOut();
+              router.replace('/sign-in');
+            }}
             style={({ pressed }) => [
               styles.signOutButton,
               pressed && styles.signOutPressed,
@@ -215,6 +296,14 @@ export default function ProfileScreen() {
               returnKeyType="next"
               style={styles.input}
               value={draftName}
+            />
+
+            <Text style={styles.inputLabel}>{t.fields.alternativeName}</Text>
+            <TextInput
+              onChangeText={setDraftAltName}
+              returnKeyType="next"
+              style={styles.input}
+              value={draftAltName}
             />
 
             <Text style={styles.inputLabel}>{t.fields.phone}</Text>
@@ -247,14 +336,19 @@ export default function ProfileScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
+                disabled={saving}
                 onPress={saveDetails}
                 style={({ pressed }) => [
                   styles.actionButton,
                   styles.saveButton,
-                  pressed && styles.avatarPressed,
+                  (pressed || saving) && styles.avatarPressed,
                 ]}
               >
-                <Text style={styles.saveText}>{t.profile.save}</Text>
+                {saving ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.saveText}>{t.profile.save}</Text>
+                )}
               </Pressable>
             </View>
           </View>

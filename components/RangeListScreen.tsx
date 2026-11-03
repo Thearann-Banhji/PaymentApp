@@ -1,11 +1,12 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactElement } from "react";
-import { ScrollView, StyleSheet, Text } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRangeList } from "../hooks/useRangeList";
 import type { DateRange } from "../services/dateRange";
 import { ListStatus } from "./ListStatus";
 import { RangeFilter } from "./RangeFilter";
+import { useTheme } from "../theme/ThemeProvider";
 
 type Props<T> = {
   eyebrow: string;
@@ -26,12 +27,23 @@ export function RangeListScreen<T>({
   fetchItems,
   renderItem,
 }: Props<T>) {
-  const { range, selectRange, state, retry } = useRangeList(fetchItems);
+  const { colors: c } = useTheme();
+  const { range, selectRange, state, retry, refresh, refreshing } = useRangeList(fetchItems);
 
   return (
     <SafeAreaView edges={["top"]} style={styles.safeArea}>
       <LinearGradient colors={["#f5f9ff", "#edf5ff"]} style={styles.background}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              colors={[c.primary]}
+              tintColor={c.primary}
+            />
+          }
+        >
           <Text style={styles.eyebrow}>{eyebrow}</Text>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>

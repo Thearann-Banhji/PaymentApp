@@ -1,7 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import { Asset, requestPermissionsAsync } from "expo-media-library";
+import * as Sharing from "expo-sharing";
+import { captureRef } from "react-native-view-shot";
 import QRCode from "react-native-qrcode-svg";
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,13 +45,17 @@ const paymentMethods = [
   subtitle: keyof Translation["payment"];
 }[];
 
-function toPaymentInvoice(invoice: Invoice, customerId: string): PaymentInvoice {
+function toPaymentInvoice(
+  invoice: Invoice,
+  customerId: string,
+): PaymentInvoice {
   return {
     transactionId: invoice.id,
     invoiceNo: invoice.reference,
     tranId: invoice.code,
     customerId,
-    amount: invoice.amountInRiel,
+    amount: invoice.amountUsd ?? invoice.amountInRiel,
+    currency: "USD",
   };
 }
 
@@ -63,12 +70,12 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
-  const { t, formatRiel } = useLanguage();
+  const { t, formatAmount } = useLanguage();
   const p = t.payment;
   const profile = useProfileDetails();
-  const amount = invoice ? formatRiel(invoice.amountInRiel) : "";
+  const amount = invoice ? formatAmount(invoice.amountUsd ?? invoice.amountInRiel, "USD") : "";
   const demoQrValue = invoice
-    ? `BILLFLOW-DEMO|${invoice.reference}|KHR|${invoice.amountInRiel}`
+    ? `BILLFLOW-DEMO|${invoice.reference}|USD|${invoice.amountUsd ?? invoice.amountInRiel}`
     : "";
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>("khqr");
   const [paymentStep, setPaymentStep] = useState<PaymentStep>("methods");
@@ -76,13 +83,50 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
   const [khqrLoading, setKhqrLoading] = useState(false);
   const [khqrError, setKhqrError] = useState<string | null>(null);
 
+  // The QR card (code + amount) is captured as a PNG for saving or sharing.
+  const qrCardRef = useRef<ComponentRef<typeof View>>(null);
+  const captureQr = () =>
+    captureRef(qrCardRef, { format: "png", quality: 1, result: "tmpfile" });
+
+  const saveQr = async () => {
+    try {
+      const { status } = await requestPermissionsAsync(true, ["photo"]);
+      if (status !== "granted") {
+        Alert.alert(p.saveQr, p.qrPermissionMessage);
+        return;
+      }
+      await Asset.create(await captureQr());
+      Alert.alert(p.qrSavedTitle, p.qrSavedMessage);
+    } catch (error) {
+      console.error("Unable to save QR.", error);
+      Alert.alert(p.saveQr, p.qrSaveFailed);
+    }
+  };
+
+  const shareQr = async () => {
+    try {
+      await Sharing.shareAsync(await captureQr(), {
+        mimeType: "image/png",
+        dialogTitle: invoice?.reference,
+      });
+    } catch (error) {
+      console.error("Unable to share QR.", error);
+      Alert.alert(p.shareQr, p.qrShareFailed);
+    }
+  };
+
   const loadKhqr = async () => {
     if (!invoice) return;
     setKhqr(null);
     setKhqrError(null);
     setKhqrLoading(true);
     try {
-      setKhqr(await generateKhqr(profile.institute, toPaymentInvoice(invoice, profile.id)));
+      setKhqr(
+        await generateKhqr(
+          profile.institute,
+          toPaymentInvoice(invoice, profile.id),
+        ),
+      );
     } catch (error) {
       console.error("Unable to generate KHQR.", error);
       setKhqrError(error instanceof Error ? error.message : String(error));
@@ -267,36 +311,72 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
             </View>
           ) : (
             <View style={styles.qrPanel}>
-              <View style={styles.qrFrame}>
-                {khqrLoading ? (
-                  <View style={styles.qrPlaceholder}>
-                    <ActivityIndicator size="large" color={c.primary} />
-                  </View>
-                ) : khqrError ? (
+              <View ref={qrCardRef} collapsable={false} style={styles.qrCard}>
+                <View style={styles.qrFrame}>
+                  {khqrLoading ? (
+                    <View style={styles.qrPlaceholder}>
+                      <ActivityIndicator size="large" color={c.primary} />
+                    </View>
+                  ) : khqrError ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={loadKhqr}
+                      style={styles.qrPlaceholder}
+                    >
+                      <Ionicons name="refresh" size={32} color="#e1251b" />
+                      <Text style={styles.qrErrorText}>{khqrError}</Text>
+                    </Pressable>
+                  ) : khqr?.image ? (
+                    <Image
+                      source={{ uri: khqr.image }}
+                      style={styles.qrImage}
+                      resizeMode="contain"
+                    />
+                  ) : (
+                    <QRCode
+                      value={khqr?.qrString ?? demoQrValue}
+                      size={196}
+                      color="#142c54"
+                      backgroundColor="#ffffff"
+                    />
+                  )}
+                </View>
+                <Text style={styles.qrAmount}>{amount}</Text>
+              </View>
+              {!khqrLoading && !khqrError && (
+                <View style={styles.qrActions}>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={loadKhqr}
-                    style={styles.qrPlaceholder}
+                    onPress={saveQr}
+                    style={({ pressed }) => [
+                      styles.qrActionButton,
+                      pressed && styles.payButtonPressed,
+                    ]}
                   >
-                    <Ionicons name="refresh" size={32} color="#e1251b" />
-                    <Text style={styles.qrErrorText}>{khqrError}</Text>
+                    <Ionicons
+                      name="download-outline"
+                      size={18}
+                      color={c.primary}
+                    />
+                    <Text style={styles.qrActionText}>{p.saveQr}</Text>
                   </Pressable>
-                ) : khqr?.image ? (
-                  <Image
-                    source={{ uri: khqr.image }}
-                    style={styles.qrImage}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <QRCode
-                    value={khqr?.qrString ?? demoQrValue}
-                    size={196}
-                    color="#142c54"
-                    backgroundColor="#ffffff"
-                  />
-                )}
-              </View>
-              <Text style={styles.qrAmount}>{amount}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={shareQr}
+                    style={({ pressed }) => [
+                      styles.qrActionButton,
+                      pressed && styles.payButtonPressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name="share-social-outline"
+                      size={18}
+                      color={c.primary}
+                    />
+                    <Text style={styles.qrActionText}>{p.shareQr}</Text>
+                  </Pressable>
+                </View>
+              )}
               {khqr?.deeplink && (
                 <Pressable
                   accessibilityRole="button"
@@ -439,6 +519,19 @@ const createStyles = (c: AccentColors) =>
       fontWeight: "800",
       marginTop: 15,
     },
+    qrCard: { alignItems: "center", backgroundColor: "#ffffff", padding: 12 },
+    qrActions: { flexDirection: "row", gap: 10, marginTop: 14 },
+    qrActionButton: {
+      alignItems: "center",
+      borderColor: c.primary,
+      borderRadius: 12,
+      borderWidth: 1,
+      flexDirection: "row",
+      gap: 6,
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    qrActionText: { color: c.primary, fontSize: 13, fontWeight: "600" },
     copyReferenceButton: {
       alignItems: "center",
       flexDirection: "row",

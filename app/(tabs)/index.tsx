@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -29,10 +30,11 @@ export default function HomeScreen() {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const { t, formatDate, formatRiel } = useLanguage();
+  const { t, formatDate, formatAmount } = useLanguage();
   const photo = useProfilePhoto();
   const profile = useProfileDetails();
-  const { invoices, loading, error, retry, totalAmount } = useUnpaidInvoices();
+  const { invoices, loading, error, retry, refresh, refreshing, totalAmount } =
+    useUnpaidInvoices();
   const [selectedReference, setSelectedReference] = useState<string>();
   const [paymentVisible, setPaymentVisible] = useState(false);
   const invoice =
@@ -55,6 +57,14 @@ export default function HomeScreen() {
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              colors={[c.primary]}
+              tintColor={c.primary}
+            />
+          }
         >
           <View style={styles.header}>
             <View style={styles.headerCopy}>
@@ -143,7 +153,7 @@ export default function HomeScreen() {
                   <View style={[styles.invoiceColumn, styles.amountColumn]}>
                     <Text style={styles.invoiceLabel}>{t.fields.amount}</Text>
                     <Text style={styles.amountValue}>
-                      {formatRiel(item.amountInRiel)}
+                      {formatAmount(item.amountUsd ?? item.amountInRiel, "USD")}
                     </Text>
                   </View>
                   <View style={styles.invoiceDivider} />

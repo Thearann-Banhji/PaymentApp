@@ -11,7 +11,7 @@ import {
 
 export default function InvoicesScreen() {
   const { institute, id } = useProfileDetails();
-  const { t, formatDate, formatRiel } = useLanguage();
+  const { t, formatDate, formatAmount } = useLanguage();
   const fetchInvoices = useCallback(
     (range: DateRange) => getInvoiceHistory(institute, id, range),
     [institute, id],
@@ -33,7 +33,7 @@ export default function InvoicesScreen() {
           statusLabel={invoice.paid ? t.invoices.paid : t.invoices.unpaid}
           paid={invoice.paid}
           footerLabel={invoice.paid ? t.invoices.amount : t.invoices.amountDue}
-          amount={formatRiel(invoice.amountInRiel)}
+          amount={formatAmount(invoice.amount, invoice.currency)}
         />
       )}
     />

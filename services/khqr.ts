@@ -25,7 +25,7 @@ export type KhqrResult = {
 };
 
 const BANK_CONNECTION_URL =
-  "https://dev-apis.banhji.com/pay-subscriptions/connectionBankPayment/institute";
+  "https://apis.banhji.com/pay-subscriptions/connectionBankPayment/institute";
 
 export type BankConnection = {
   active: boolean;
@@ -79,6 +79,7 @@ async function fetchBankConnection(
 export function buildKhqrRequest(
   connection: BankConnection,
   amount: number,
+  currency: KhqrRequest["currency"],
   tranId: string,
 ): KhqrRequest {
   return {
@@ -86,7 +87,7 @@ export function buildKhqrRequest(
     provider: connection.bankId.replace(/^client-/, ""),
     tran_id: tranId,
     amount: amount.toFixed(2),
-    currency: connection.currency,
+    currency,
     crn: "No",
     institute: connection.pk,
     qr_image_template: "template2_color",
@@ -113,7 +114,7 @@ function toImageUri(value: string) {
   return `data:image/png;base64,${value}`;
 }
 
-const PAYMENT_PAYLOAD_URL = "https://dev-apis.banhji.com/pay-subscriptions/v3";
+const PAYMENT_PAYLOAD_URL = "https://apis.banhji.com/pay-subscriptions/v3";
 
 export type PaymentInvoice = {
   /** Invoice transaction id (txn-...). */
@@ -124,6 +125,8 @@ export type PaymentInvoice = {
   tranId: string;
   customerId: string;
   amount: number;
+  /** Transaction currency of the invoice. */
+  currency: "USD" | "KHR";
   type?: string;
 };
 
@@ -185,8 +188,13 @@ export async function generateKhqr(
   invoice: PaymentInvoice,
 ): Promise<KhqrResult> {
   const connection = await getBankConnection(instituteId);
-  await createPaymentPayload(instituteId, connection.currency, invoice);
-  const request = buildKhqrRequest(connection, invoice.amount, invoice.tranId);
+  await createPaymentPayload(instituteId, "USD", invoice);
+  const request = buildKhqrRequest(
+    connection,
+    invoice.amount,
+    "USD",
+    invoice.tranId,
+  );
 
   const response = await fetch(KHQR_URL, {
     method: "POST",

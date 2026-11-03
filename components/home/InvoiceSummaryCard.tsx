@@ -12,7 +12,7 @@ type Props = {
 /** Headline card: how many invoices are unpaid and how much is owed in total. */
 export function InvoiceSummaryCard({ count, totalAmount }: Props) {
   const { colors: c } = useTheme();
-  const { t, formatRiel } = useLanguage();
+  const { t, formatAmount } = useLanguage();
 
   return (
     <LinearGradient
@@ -31,7 +31,7 @@ export function InvoiceSummaryCard({ count, totalAmount }: Props) {
 
       <Text style={styles.label}>{t.home.totalAmount}</Text>
       <Text adjustsFontSizeToFit numberOfLines={1} style={styles.total}>
-        {formatRiel(totalAmount)}
+        {formatAmount(totalAmount, "USD")}
       </Text>
 
       <View style={styles.stats}>

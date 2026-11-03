@@ -1,17 +1,29 @@
 import type { Invoice } from "../constants/invoice";
 import { rangeDates, type DateRange } from "./dateRange";
+import { withOfflineCache } from "./offlineCache";
 
 const RECEIVABLE_URL =
-  "https://dev-apis.banhji.com/transaction-billing/wcp-receivable/institute";
+  "https://apis.banhji.com/transaction-billing/wcp-receivable/institute";
 
 type ReceivableItem = {
   id: string;
   code: string;
   referenceNo: string;
   date: string;
+  /** Base-currency (USD) value, despite `currency` naming the invoice's currency. */
   amount: number;
   currency: string;
+  /** Base units per one unit of `currency` (e.g. 0.00025 USD per KHR). */
+  txnRate?: number;
 };
+
+/** Converts the receivable's base-currency amount back into whole riel. */
+function toRiel(item: ReceivableItem) {
+  if (item.currency === "KHR" && item.txnRate && item.txnRate > 0) {
+    return Math.round(item.amount / item.txnRate);
+  }
+  return item.amount;
+}
 
 /** Last day of the current month as YYYY-MM-DD. */
 function endOfMonth() {
@@ -20,7 +32,7 @@ function endOfMonth() {
   return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}-${String(last.getDate()).padStart(2, "0")}`;
 }
 
-export async function getCustomerInvoices(
+async function fetchCustomerInvoices(
   instituteId: string,
   customerId: string,
 ): Promise<Invoice[]> {
@@ -48,26 +60,33 @@ export async function getCustomerInvoices(
     code: item.code,
     reference: item.referenceNo,
     date: item.date,
-    amountInRiel: item.amount,
+    amountInRiel: toRiel(item),
+    currency: item.currency,
+    amountUsd: item.amount,
   }));
 }
 
-// Production: https://apis.banhji.com/transaction-billing/invoice/institute
 const INVOICE_LIST_URL =
-  "https://dev-apis.banhji.com/transaction-billing/invoice/institute";
+  "https://apis.banhji.com/transaction-billing/invoice/institute";
 
-export type InvoiceHistoryItem = Invoice & { paid: boolean };
+export type InvoiceHistoryItem = Invoice & {
+  amount: number;
+  currency: string;
+  paid: boolean;
+};
 
 type InvoiceListItem = {
   id: string;
   referenceNo: string;
   date: string;
-  /** Amount in KHR; exchangeAmount is the base-currency value. */
+  /** Amount in txnCurrency; exchangeAmount is the base-currency value. */
   amount: number;
+  exchangeAmount?: number;
+  txnCurrency?: string;
   remainingAmount: number;
 };
 
-export async function getInvoiceHistory(
+async function fetchInvoiceHistory(
   instituteId: string,
   customerId: string,
   range: DateRange,
@@ -103,6 +122,25 @@ export async function getInvoiceHistory(
     reference: item.referenceNo,
     date: item.date.slice(0, 10),
     amountInRiel: item.amount,
+    amount: item.exchangeAmount ?? item.amount,
+    currency: "USD",
     paid: item.remainingAmount <= 0,
   }));
+}
+
+/** Unpaid invoices for the customer; falls back to the last saved copy when offline. */
+export function getCustomerInvoices(
+  instituteId: string,
+  customerId: string,
+): Promise<Invoice[]> {
+  return withOfflineCache(`unpaid-${instituteId}-${customerId}`, () => fetchCustomerInvoices(instituteId, customerId));
+}
+
+/** Invoice history for the customer; falls back to the last saved copy when offline. */
+export function getInvoiceHistory(
+  instituteId: string,
+  customerId: string,
+  range: DateRange,
+): Promise<InvoiceHistoryItem[]> {
+  return withOfflineCache(`invoices-${instituteId}-${customerId}-${range}`, () => fetchInvoiceHistory(instituteId, customerId, range));
 }

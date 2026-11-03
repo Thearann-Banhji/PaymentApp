@@ -35,6 +35,13 @@
       ],
       "expo-status-bar",
       [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Allow Banhji to save payment QR codes to your photos.",
+          "granularPermissions": ["photo"]
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Allow Banhji to use your photos for your profile picture.",
@@ -48,13 +55,16 @@
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
             "enableBundleCompression": true,
+            "extraProguardRules": "-keep class com.google.mlkit.** { *; }\n-keep class com.google.android.gms.internal.mlkit_vision_barcode** { *; }\n-keep class com.google.android.gms.internal.mlkit_vision_common** { *; }",
             "useLegacyPackaging": true,
             "buildArchs": [
               "arm64-v8a"
             ]
           }
         }
-      ]
+      ],
+      "expo-sharing",
+      "./plugins/withPlayStoreQuery"
     ]
   }
 }

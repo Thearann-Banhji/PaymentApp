@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, Tabs } from 'expo-router';
+import { Redirect, router, Tabs } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { requestPayment } from '../../hooks/payRequest';
+import { isSignedIn } from '../../hooks/useProfileDetails';
 import { useLanguage } from '../../i18n/LanguageProvider';
 import { useTheme, useThemedStyles, type AccentColors } from '../../theme/ThemeProvider';
 
@@ -20,6 +21,9 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   // Keep the bar above the home indicator / Android navigation bar.
   const bottomInset = Math.max(insets.bottom, 8);
+
+  // The tabs are the app's start route ("/"); without a saved QR sign-in, go to sign-in.
+  if (!isSignedIn()) return <Redirect href="/sign-in" />;
 
   return (
     <Tabs
