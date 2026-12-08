@@ -20,11 +20,14 @@ import { useProfileDetails } from "../../hooks/useProfileDetails";
 import { useProfilePhoto } from "../../hooks/useProfilePhoto";
 import { useUnpaidInvoices } from "../../hooks/useUnpaidInvoices";
 import { useLanguage } from "../../i18n/LanguageProvider";
+import { isTelegram } from "../../services/telegram";
 import {
   useTheme,
   useThemedStyles,
   type AccentColors,
 } from "../../theme/ThemeProvider";
+
+const pullToRefresh = !isTelegram();
 
 export default function HomeScreen() {
   const { colors: c } = useTheme();
@@ -57,13 +60,14 @@ export default function HomeScreen() {
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          // Pull-to-refresh fires during normal scrolling in Telegram's webview.
           refreshControl={
-            <RefreshControl
+            pullToRefresh ? <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
               colors={[c.primary]}
               tintColor={c.primary}
-            />
+            /> : undefined
           }
         >
           <View style={styles.header}>

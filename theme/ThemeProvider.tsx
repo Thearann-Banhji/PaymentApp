@@ -1,4 +1,3 @@
-import { File, Paths } from "expo-file-system";
 import {
   createContext,
   useCallback,
@@ -7,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Platform } from "react-native";
+import { getJson, setJson } from "../services/storage";
 
 export type AccentColors = {
   /** Icons, links and accent text. */
@@ -62,20 +61,12 @@ export const THEMES = {
 
 export type ThemeName = keyof typeof THEMES;
 
-// Saved in the app's documents folder; web keeps it for the session only.
-const persistent = Platform.OS !== "web";
-const THEME_FILE = "theme.json";
+// Saved on the device (documents folder on native, localStorage on web/Telegram).
+const THEME_KEY = "theme.json";
 
 function loadThemeName(): ThemeName {
-  if (!persistent) return "blue";
-  try {
-    const file = new File(Paths.document, THEME_FILE);
-    if (!file.exists) return "blue";
-    const name = JSON.parse(file.textSync()).name;
-    return name in THEMES ? name : "blue";
-  } catch {
-    return "blue";
-  }
+  const name = getJson<{ name?: string }>(THEME_KEY)?.name;
+  return name && name in THEMES ? (name as ThemeName) : "blue";
 }
 
 type ThemeContextValue = {
@@ -91,10 +82,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = useCallback((name: ThemeName) => {
     setThemeName(name);
-    if (!persistent) return;
-    new File(Paths.document, THEME_FILE)
-      .write(JSON.stringify({ name }))
-      .catch((error) => console.error("Unable to save theme.", error));
+    setJson(THEME_KEY, { name });
   }, []);
 
   const value = useMemo(

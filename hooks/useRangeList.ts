@@ -1,6 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DateRange } from "../services/dateRange";
+import { REFOCUS_RELOAD_MS } from "./useUnpaidInvoices";
 
 export type RangeListState<T> =
   | { status: "loading" }
@@ -13,12 +14,16 @@ export function useRangeList<T>(fetchItems: (range: DateRange) => Promise<T[]>) 
   const [reloadCount, setReloadCount] = useState(0);
   const [state, setState] = useState<RangeListState<T>>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
+  const lastLoaded = useRef(0);
 
   useEffect(() => {
     // Ignore responses from a range the user has already switched away from.
     let current = true;
     fetchItems(range)
-      .then((items) => current && setState({ status: "done", items }))
+      .then((items) => {
+        lastLoaded.current = Date.now();
+        if (current) setState({ status: "done", items });
+      })
       .catch((error) => {
         console.error("Unable to load list.", error);
         if (current) setState({ status: "error" });
@@ -35,11 +40,13 @@ export function useRangeList<T>(fetchItems: (range: DateRange) => Promise<T[]>) 
     setRange(next);
   };
 
-  // Reload whenever the tab is opened again; the first focus is covered by the initial load.
+  // Reload when the tab is opened again and the data is stale; the first focus is covered by the initial load.
   const focusedOnce = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (focusedOnce.current) setReloadCount((count) => count + 1);
+      if (focusedOnce.current && Date.now() - lastLoaded.current > REFOCUS_RELOAD_MS) {
+        setReloadCount((count) => count + 1);
+      }
       focusedOnce.current = true;
     }, []),
   );

@@ -7,9 +7,9 @@ import QRCode from "react-native-qrcode-svg";
 import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Linking,
+  Platform,
   Modal,
   Pressable,
   StyleSheet,
@@ -32,6 +32,25 @@ import {
   useThemedStyles,
   type AccentColors,
 } from "../../theme/ThemeProvider";
+import { showAlert } from "../../services/dialog";
+import { isTelegram, openTelegramLink } from "../../services/telegram";
+import { useTelegramBackButton } from "../../hooks/useTelegramBackButton";
+
+/** Opens a payment link; inside Telegram it must go through the Mini App API. */
+async function openPaymentLink(url: string) {
+  if (openTelegramLink(url)) return; // http(s) links
+  if (isTelegram() && typeof location !== "undefined") {
+    // Telegram's webview can't open bank app schemes (abamobilebank://) and on
+    // Android shows ERR_UNKNOWN_URL_SCHEME. Open a tiny page in the phone's
+    // browser instead, which hands the link to the bank app.
+    openTelegramLink(`${location.origin}/open-app.html?u=${encodeURIComponent(url)}`, true);
+    return;
+  }
+  await Linking.openURL(url);
+}
+
+// Saving to Photos and the share sheet need native modules.
+const canSaveOrShareQr = Platform.OS !== "web";
 
 type PaymentMethod = "aba" | "khqr";
 type PaymentStep = "methods" | "aba" | "khqr";
@@ -92,14 +111,14 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
     try {
       const { status } = await requestPermissionsAsync(true, ["photo"]);
       if (status !== "granted") {
-        Alert.alert(p.saveQr, p.qrPermissionMessage);
+        showAlert(p.saveQr, p.qrPermissionMessage);
         return;
       }
       await Asset.create(await captureQr());
-      Alert.alert(p.qrSavedTitle, p.qrSavedMessage);
+      showAlert(p.qrSavedTitle, p.qrSavedMessage);
     } catch (error) {
       console.error("Unable to save QR.", error);
-      Alert.alert(p.saveQr, p.qrSaveFailed);
+      showAlert(p.saveQr, p.qrSaveFailed);
     }
   };
 
@@ -111,8 +130,31 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
       });
     } catch (error) {
       console.error("Unable to share QR.", error);
-      Alert.alert(p.shareQr, p.qrShareFailed);
+      showAlert(p.shareQr, p.qrShareFailed);
     }
+  };
+
+  // One KHQR/deeplink request per invoice, shared by both methods and retries
+  // after success (the API registers a payment each time).
+  const khqrRequest = useRef<{ key: string; promise: Promise<KhqrResult> } | null>(null);
+  // The finished result, readable synchronously so a tap can open ABA at once.
+  const khqrReady = useRef<{ key: string; result: KhqrResult } | null>(null);
+  const khqrKey = () => `${profile.institute}:${invoice?.reference}`;
+  const getKhqr = () => {
+    const key = khqrKey();
+    if (khqrRequest.current?.key !== key) {
+      const promise = generateKhqr(profile.institute, toPaymentInvoice(invoice!, profile.id));
+      promise.then(
+        (result) => {
+          if (khqrRequest.current?.promise === promise) khqrReady.current = { key, result };
+        },
+        () => {
+          if (khqrRequest.current?.promise === promise) khqrRequest.current = null;
+        },
+      );
+      khqrRequest.current = { key, promise };
+    }
+    return khqrRequest.current.promise;
   };
 
   const loadKhqr = async () => {
@@ -121,12 +163,7 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
     setKhqrError(null);
     setKhqrLoading(true);
     try {
-      setKhqr(
-        await generateKhqr(
-          profile.institute,
-          toPaymentInvoice(invoice, profile.id),
-        ),
-      );
+      setKhqr(await getKhqr());
     } catch (error) {
       console.error("Unable to generate KHQR.", error);
       setKhqrError(error instanceof Error ? error.message : String(error));
@@ -138,10 +175,10 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
   const copyToClipboard = async (value: string, label: string) => {
     try {
       await Clipboard.setStringAsync(value);
-      Alert.alert(t.copy.copied, t.copy.copiedMessage(label));
+      showAlert(t.copy.copied, t.copy.copiedMessage(label));
     } catch (error) {
       console.error("Unable to copy to clipboard.", error);
-      Alert.alert(t.copy.failed, t.copy.retry);
+      showAlert(t.copy.failed, t.copy.retry);
     }
   };
 
@@ -152,15 +189,32 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
 
   const payWithAba = async () => {
     if (!invoice) return;
+    // Link already fetched (prefetched when ABA was selected): open it right
+    // inside this tap. Telegram only opens links during a user tap.
+    const ready = khqrReady.current?.key === khqrKey() ? khqrReady.current.result : null;
+    if (ready?.deeplink) {
+      openPaymentLink(ready.deeplink).catch(() => setKhqrError(p.openAbaFailed));
+      if (Platform.OS === "web") {
+        setKhqr(ready);
+        setPaymentStep("khqr");
+      }
+      return;
+    }
     setKhqrError(null);
     setKhqrLoading(true);
     try {
-      const result = await generateKhqr(
-        profile.institute,
-        toPaymentInvoice(invoice, profile.id),
-      );
-      if (!result.deeplink) throw new Error(p.openAbaFailed);
-      await Linking.openURL(result.deeplink);
+      const result = await getKhqr();
+      if (Platform.OS === "web") {
+        // Telegram/browsers may block opening ABA Mobile, so show the KHQR
+        // (scannable by ABA Mobile) with an "Open ABA" button instead.
+        setKhqr(result);
+        setPaymentStep("khqr");
+      }
+      if (!result.deeplink) {
+        if (Platform.OS === "web") return;
+        throw new Error(p.openAbaFailed);
+      }
+      await openPaymentLink(result.deeplink);
     } catch (error) {
       console.error("Unable to open ABA Mobile.", error);
       setKhqrError(error instanceof Error ? error.message : p.openAbaFailed);
@@ -168,6 +222,12 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
       setKhqrLoading(false);
     }
   };
+
+  // Telegram's header back button steps back, then closes the sheet.
+  useTelegramBackButton(visible, () => {
+    if (paymentStep === "methods") closePayment();
+    else setPaymentStep("methods");
+  });
 
   const continueToPayment = () => {
     setPaymentStep(selectedMethod);
@@ -240,7 +300,11 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: isSelected }}
                     key={method.id}
-                    onPress={() => setSelectedMethod(method.id)}
+                    onPress={() => {
+                      setSelectedMethod(method.id);
+                      // Fetch the ABA link now, so "Continue" can open ABA instantly.
+                      if (method.id === "aba" && invoice) getKhqr().catch(() => undefined);
+                    }}
                     style={[
                       styles.paymentMethod,
                       isSelected && styles.paymentMethodSelected,
@@ -275,7 +339,6 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
                   {selectedMethod === "khqr" ? p.generateKhqr : p.continueAba}
                 </Text>
               </Pressable>
-              <Text style={styles.demoNote}>{p.demoNote}</Text>
             </>
           ) : paymentStep === "aba" ? (
             <View style={styles.providerPanel}>
@@ -343,7 +406,7 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
                 </View>
                 <Text style={styles.qrAmount}>{amount}</Text>
               </View>
-              {!khqrLoading && !khqrError && (
+              {canSaveOrShareQr && !khqrLoading && !khqrError && (
                 <View style={styles.qrActions}>
                   <Pressable
                     accessibilityRole="button"
@@ -381,8 +444,8 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
-                    Linking.openURL(khqr.deeplink!).catch(() =>
-                      Alert.alert(p.abaTitle, p.openAbaFailed),
+                    openPaymentLink(khqr.deeplink!).catch(() =>
+                      showAlert(p.abaTitle, p.openAbaFailed),
                     )
                   }
                   style={({ pressed }) => [
@@ -394,7 +457,10 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
                   <Text style={styles.confirmButtonText}>{p.openAba}</Text>
                 </Pressable>
               )}
-              <Text style={styles.providerDescription}>{p.qrDescription}</Text>
+              {/* Demo-only notice; hidden once the API returned a real QR. */}
+              {!khqrLoading && !khqrError && !khqr?.image && !khqr?.qrString && (
+                <Text style={styles.providerDescription}>{p.qrDescription}</Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 onPress={() =>

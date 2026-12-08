@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Opening ABA Mobile…</title>
+    <style>
+      body { font-family: -apple-system, system-ui, sans-serif; background: #f5f9ff; color: #142c54;
+             display: flex; min-height: 100vh; margin: 0; align-items: center; justify-content: center; text-align: center; }
+      a { display: inline-block; margin-top: 16px; padding: 14px 28px; border-radius: 12px;
+          background: #005f7f; color: #fff; text-decoration: none; font-weight: 600; }
+      p { color: #5a6f92; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h2>Pay with ABA Mobile</h2>
+      <p>Opening ABA Mobile… If it doesn't open, tap the button.</p>
+      <a id="open" href="#">Open ABA Mobile</a>
+    </main>
+    <script>
+      // Hands a bank-app deep link to the OS. Opened in the phone's browser by the
+      // Telegram Mini App, whose webview can't open custom URL schemes itself.
+      // Only bank app schemes are allowed, so this can't be used as an open redirect.
+      var u = new URLSearchParams(location.search).get("u") || "";
+      if (/^abamobilebank:\/\//i.test(u)) {
+        var link = u;
+        if (/Android/i.test(navigator.userAgent)) {
+          // Android: an intent link opens ABA Mobile, or the Play Store if it's
+          // missing, instead of an ERR_UNKNOWN_URL_SCHEME page in webviews.
+          link = "intent://" + u.replace(/^abamobilebank:\/\//i, "") +
+            "#Intent;scheme=abamobilebank;package=com.paygo24.ibank;end";
+        }
+        document.getElementById("open").href = link;
+        // Go to ABA Mobile automatically; the button stays as a fallback if the
+        // browser blocks it. (Android uses the intent link, which doesn't show
+        // an ERR_UNKNOWN_URL_SCHEME page the way abamobilebank:// does.)
+        setTimeout(function () { location.href = link; }, 50);
+      } else {
+        document.querySelector("h2").textContent = "Invalid payment link";
+      }
+    </script>
+  </body>
+</html>

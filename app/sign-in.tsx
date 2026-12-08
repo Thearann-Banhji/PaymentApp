@@ -7,10 +7,9 @@ import {
 } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,10 +18,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
-import { parseProfileQr, saveProfileDetails } from '../hooks/useProfileDetails';
+import { parseProfileQr, saveProfileDetails, useSignedIn } from '../hooks/useProfileDetails';
 import { removeProfilePhoto } from '../hooks/useProfilePhoto';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { useTheme, useThemedStyles, type AccentColors } from '../theme/ThemeProvider';
+import { showAlert } from '../services/dialog';
+import { canScanWithTelegram, getStartParam, getTelegram, scanQrWithTelegram } from '../services/telegram';
 
 export default function SignInScreen() {
   const { colors: c } = useTheme();
@@ -30,6 +31,7 @@ export default function SignInScreen() {
   const router = useRouter();
   const [permission, requestPermission] = useCameraPermissions();
   const { t } = useLanguage();
+  const signedIn = useSignedIn();
   const [scanned, setScanned] = useState(false);
   // Text of a rejected code, shown so the code's format can be checked.
   const [rejectedText, setRejectedText] = useState('');
@@ -57,8 +59,11 @@ export default function SignInScreen() {
     }
   };
 
-  // billflow://sign-in?code=<same text as the QR> signs in without the camera.
-  const { code } = useLocalSearchParams<{ code?: string }>();
+  // billflow://sign-in?code=<same text as the QR> signs in without the camera,
+  // as does a Telegram link t.me/<bot>/<app>?startapp=<base64url code>.
+  const { code: codeParam } = useLocalSearchParams<{ code?: string }>();
+  const [startParam] = useState(getStartParam);
+  const code = codeParam ?? startParam;
   useEffect(() => {
     // Deferred so the handler's state updates happen outside the effect body.
     if (code) Promise.resolve().then(() => handleCodeScanned({ data: code } as BarcodeScanningResult));
@@ -78,13 +83,55 @@ export default function SignInScreen() {
         scanLock.current = false;
         await handleCodeScanned(code);
       } else {
-        Alert.alert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
+        showAlert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
       }
     } catch (error) {
       console.error('Unable to scan QR from photo.', error);
-      Alert.alert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
+      showAlert(t.signIn.scanFromPhoto, t.signIn.noQrInPhoto);
     }
   };
+
+  // True while Telegram's scanner is open, so it's never opened twice.
+  const scannerOpen = useRef(false);
+  const scanWithTelegram = async () => {
+    if (scannerOpen.current) return;
+    scannerOpen.current = true;
+    let data: string | null = null;
+    try {
+      // Only a valid sign-in code closes the scanner; other QR codes are ignored.
+      data = await scanQrWithTelegram(t.signIn.pointCamera, (text) => parseProfileQr(text) !== null);
+    } catch (error) {
+      console.warn('Telegram QR scanner unavailable.', error);
+    } finally {
+      scannerOpen.current = false;
+    }
+    if (data) {
+      scanLock.current = false;
+      await handleCodeScanned({ data } as BarcodeScanningResult);
+    }
+  };
+  // Inside Telegram the native scanner replaces the in-page camera.
+  const [inTelegram] = useState(canScanWithTelegram);
+  // In Telegram, open the scanner by itself (unless a sign-in link already
+  // carries the code): shortly after the screen appears, so Telegram has
+  // finished starting, and again whenever the user returns to the Mini App.
+  const autoScan = inTelegram && !code && !signedIn;
+  useEffect(() => {
+    if (!autoScan) return;
+    const timer = setTimeout(scanWithTelegram, 400);
+    const app = getTelegram();
+    const onActivated = () => scanWithTelegram();
+    app?.onEvent('activated', onActivated); // Bot API 8.0+; ignored by older apps.
+    return () => {
+      clearTimeout(timer);
+      app?.offEvent('activated', onActivated);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoScan]);
+
+  // Already signed in (e.g. Telegram reopened on /sign-in): go home, don't scan again.
+  // A sign-in link with a code still switches account.
+  if (signedIn && !code) return <Redirect href="/" />;
 
   const rescan = () => {
     scanLock.current = false;
@@ -111,7 +158,22 @@ export default function SignInScreen() {
           <Text style={styles.subtitle}>{t.signIn.subtitle}</Text>
 
           <View style={styles.scannerCard}>
-            {permission?.granted && !scanned ? (
+            {inTelegram && !scanned ? (
+              <View style={styles.cameraPlaceholder}>
+                <View style={styles.cameraIcon}>
+                  <Ionicons name="qr-code-outline" size={32} color={c.primary} />
+                </View>
+                <Text style={styles.cameraTitle}>{t.signIn.ready}</Text>
+                <Text style={styles.cameraHint}>{t.signIn.pointCamera}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={scanWithTelegram}
+                  style={({ pressed }) => [styles.permissionButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.permissionButtonText}>{t.signIn.scanButton}</Text>
+                </Pressable>
+              </View>
+            ) : permission?.granted && !scanned ? (
               <View style={styles.cameraFrame}>
                 <CameraView
                   barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -160,7 +222,7 @@ export default function SignInScreen() {
                     {rejectedText}
                   </Text>
                 )}
-                {!permission?.granted && (
+                {!permission?.granted && !inTelegram && (
                   <Pressable
                     accessibilityRole="button"
                     onPress={requestPermission}

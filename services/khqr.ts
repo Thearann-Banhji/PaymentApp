@@ -1,4 +1,18 @@
-const KHQR_URL = "https://apis.banhji.com/payment/v1/khqr";
+import { Platform } from "react-native";
+
+const KHQR_API_URL = "https://apis.banhji.com/payment/v1/khqr";
+/**
+ * Browsers (web / Telegram Mini App) can't set the Origin header the API
+ * requires, so the deployed web app calls the same path on its own domain,
+ * where a CloudFront behavior forwards it with Origin: https://app.banhji.com.
+ * Local dev (localhost) has no proxy and calls the API directly.
+ */
+const KHQR_URL =
+  Platform.OS === "web" &&
+  typeof location !== "undefined" &&
+  !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+    ? "/payment/v1/khqr"
+    : KHQR_API_URL;
 // The KHQR API only allows banhji.com subdomains; the bare domain gets 403.
 const KHQR_ORIGIN = "https://app.banhji.com";
 
@@ -213,6 +227,16 @@ export async function generateKhqr(
     body = JSON.parse(text);
   } catch {
     // Non-JSON response; keep the raw text.
+  }
+
+  // Browsers (web / Telegram Mini App) ignore the Origin header above and send
+  // the page's own origin, which the API only accepts from *.banhji.com.
+  if (/Origin not allowed/i.test(text)) {
+    throw new Error(
+      typeof location !== "undefined"
+        ? `KHQR API does not allow this site (${location.origin}). Host the app on a banhji.com subdomain or add it to the API allowlist.`
+        : "KHQR API rejected the request origin.",
+    );
   }
 
   if (!response.ok) {

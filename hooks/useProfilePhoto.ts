@@ -2,14 +2,16 @@ import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
+import { getItem, removeItem, setItem } from "../services/storage";
 
-// The photo is copied into the app's documents folder so it survives restarts.
-// Web has no app file system, so there it only lasts for the session.
+// Native copies the photo into the documents folder so it survives restarts.
+// Web (incl. Telegram) keeps a small data URI in localStorage instead.
 const PHOTO_NAME = "profile-photo.jpg";
-const persistent = Platform.OS !== "web";
+const WEB_KEY = "profile-photo";
+const isWeb = Platform.OS === "web";
 
 function savedPhotoUri() {
-  if (!persistent) return null;
+  if (isWeb) return getItem(WEB_KEY);
   try {
     const file = new File(Paths.document, PHOTO_NAME);
     return file.exists ? file.uri : null;
@@ -35,19 +37,24 @@ function subscribe(listener: () => void) {
 
 /** Opens the photo library; returns false if the user denied access. */
 export async function pickProfilePhoto(): Promise<boolean> {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted && Platform.OS !== "web") return false;
+  if (!isWeb) {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return false;
+  }
 
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: "images",
     allowsEditing: true,
     aspect: [1, 1],
-    quality: 0.7,
+    // Smaller on web so the data URI fits in localStorage.
+    quality: isWeb ? 0.4 : 0.7,
   });
   if (result.canceled) return true;
 
   const picked = result.assets[0].uri;
-  if (!persistent) {
+  if (isWeb) {
+    // Too large for storage: still show it for this session.
+    if (picked.startsWith("data:")) setItem(WEB_KEY, picked);
     setPhoto(picked);
     return true;
   }
@@ -59,9 +66,15 @@ export async function pickProfilePhoto(): Promise<boolean> {
 }
 
 export function removeProfilePhoto() {
-  if (persistent) {
-    const file = new File(Paths.document, PHOTO_NAME);
-    if (file.exists) file.delete();
+  if (isWeb) {
+    removeItem(WEB_KEY);
+  } else {
+    try {
+      const file = new File(Paths.document, PHOTO_NAME);
+      if (file.exists) file.delete();
+    } catch (error) {
+      console.error("Unable to remove profile photo.", error);
+    }
   }
   setPhoto(null);
 }

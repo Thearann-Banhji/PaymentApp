@@ -1,7 +1,6 @@
-import { File, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
-import { Platform } from "react-native";
 import { customer, INSTITUTE_ID } from "../constants/invoice";
+import { flushToCloud, getJson, hasItem, removeItem, setItem, setJson } from "../services/storage";
 
 export type ProfileDetails = {
   /** Customer id */
@@ -14,9 +13,9 @@ export type ProfileDetails = {
   alternativeName: string;
 };
 
-// Saved in the app's documents folder; web keeps edits for the session only.
-const persistent = Platform.OS !== "web";
-const DETAILS_FILE = "profile.json";
+// Saved on the device (documents folder on native, localStorage on web/Telegram).
+const DETAILS_KEY = "profile.json";
+const PENDING_KEY = "profile-pending.json";
 const FIELDS = ["id", "institute", "contract", "contractId", "phone", "name", "alternativeName"] as const;
 const defaults: ProfileDetails = {
   id: customer.id,
@@ -41,21 +40,19 @@ function normalize(raw: Record<string, unknown>, fallback: ProfileDetails): Prof
   return result;
 }
 
-function loadDetails(): ProfileDetails {
-  if (!persistent) return defaults;
-  try {
-    const file = new File(Paths.document, DETAILS_FILE);
-    if (!file.exists) return defaults;
-    return normalize(JSON.parse(file.textSync()), defaults);
-  } catch {
-    return defaults;
-  }
-}
+let details: ProfileDetails = defaults;
+let signedIn = false;
 
-let details = loadDetails();
-// Web keeps no file, so remember a sign-in for the current session only.
-let signedInThisSession = false;
+/** (Re)reads the saved profile, e.g. after Telegram CloudStorage restored it. */
+export function reloadProfileDetails() {
+  const saved = getJson<Record<string, unknown>>(DETAILS_KEY);
+  details = saved ? normalize(saved, defaults) : defaults;
+  signedIn = saved !== null;
+  listeners.forEach((listener) => listener());
+}
 const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((listener) => listener());
+reloadProfileDetails();
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -71,64 +68,43 @@ function getDetails() {
 /** Saves a partial update merged over the current profile. */
 export async function saveProfileDetails(next: Partial<ProfileDetails>) {
   const merged = { ...details, ...next };
-  if (persistent) {
-    await new File(Paths.document, DETAILS_FILE).write(JSON.stringify(merged));
-  }
+  if (!setJson(DETAILS_KEY, merged)) throw new Error("Unable to save profile.");
   details = merged;
-  signedInThisSession = true;
-  listeners.forEach((listener) => listener());
+  signedIn = true;
+  notify();
+  // In Telegram, make sure the backup is saved before the user can close the app.
+  await flushToCloud(DETAILS_KEY);
 }
-
-// Marks a name/phone edit made offline that still has to reach the server.
-const PENDING_FILE = "profile-pending.json";
-let pendingThisSession = false;
 
 /** True when an offline edit still has to be sent to the server. */
 export function hasPendingSync() {
-  if (!persistent) return pendingThisSession;
-  try {
-    return new File(Paths.document, PENDING_FILE).exists;
-  } catch {
-    return false;
-  }
+  return hasItem(PENDING_KEY);
 }
 
 export function setPendingSync(pending: boolean) {
-  pendingThisSession = pending;
-  if (!persistent) return;
-  try {
-    const file = new File(Paths.document, PENDING_FILE);
-    if (pending) file.write("{}");
-    else if (file.exists) file.delete();
-  } catch (error) {
-    console.error("Unable to update profile sync state.", error);
-  }
+  if (pending) setItem(PENDING_KEY, "{}");
+  else removeItem(PENDING_KEY);
 }
 
 /** True once a QR sign-in (or profile edit) has been saved on this device. */
 export function isSignedIn() {
-  if (!persistent) return signedInThisSession;
-  try {
-    return new File(Paths.document, DETAILS_FILE).exists;
-  } catch {
-    return false;
-  }
+  return signedIn;
+}
+
+const getSignedIn = () => signedIn;
+
+/** Reactive sign-in state; re-renders on sign-in, sign-out and restore. */
+export function useSignedIn() {
+  return useSyncExternalStore(subscribe, getSignedIn);
 }
 
 /** Forgets the saved profile so the next launch shows sign-in. */
 export function signOut() {
-  if (persistent) {
-    try {
-      const file = new File(Paths.document, DETAILS_FILE);
-      if (file.exists) file.delete();
-    } catch (error) {
-      console.error("Unable to clear profile.", error);
-    }
-  }
+  removeItem(DETAILS_KEY);
   setPendingSync(false);
   details = defaults;
-  signedInThisSession = false;
-  listeners.forEach((listener) => listener());
+  signedIn = false;
+  notify();
 }
 
 /** Decodes a base64 string, or returns null when it isn't valid base64. */

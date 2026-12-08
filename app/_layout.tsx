@@ -1,8 +1,15 @@
 import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { reloadProfileDetails } from '../hooks/useProfileDetails';
 import { LanguageProvider } from '../i18n/LanguageProvider';
+import { restoreFromCloud } from '../services/storage';
+import { initTelegram, isTelegram, telegramReady } from '../services/telegram';
 import { ThemeProvider } from '../theme/ThemeProvider';
+
+// Inside Telegram: expand to full height, match header colours.
+initTelegram('#f5f9ff');
 
 /** Shown instead of a blank screen when a render error escapes a route. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -17,7 +24,25 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
+// Inside Telegram, restore the saved sign-in from CloudStorage before the first
+// screen, since Telegram may clear localStorage when the Mini App closes.
+const restored = isTelegram()
+  ? restoreFromCloud().then(reloadProfileDetails, () => undefined)
+  : null;
+
 export default function RootLayout() {
+  const [ready, setReady] = useState(restored === null);
+  useEffect(() => {
+    if (!restored) return;
+    restored.finally(() => {
+      setReady(true);
+      telegramReady();
+    });
+  }, []);
+
+  // Telegram keeps its own loading placeholder until telegramReady().
+  if (!ready) return <View style={{ flex: 1, backgroundColor: '#f5f9ff' }} />;
+
   return (
     <LanguageProvider>
       <ThemeProvider>

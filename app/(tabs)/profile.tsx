@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Image,
   KeyboardAvoidingView,
@@ -37,6 +36,7 @@ import {
   type AccentColors,
   type ThemeName,
 } from '../../theme/ThemeProvider';
+import { showAlert } from '../../services/dialog';
 
 const COUNTRY_CODE = '+855';
 
@@ -132,7 +132,7 @@ export default function ProfileScreen() {
           await saveProfileDetails({ name, alternativeName, phone });
           setPendingSync(true);
           setEditing(false);
-          Alert.alert(t.profile.editProfile, t.profile.savedOffline);
+          showAlert(t.profile.editProfile, t.profile.savedOffline);
         } catch (saveError) {
           console.error('Unable to save profile.', saveError);
           setFormError(t.profile.saveFailed);
@@ -149,10 +149,10 @@ export default function ProfileScreen() {
   const choosePhoto = async () => {
     try {
       const allowed = await pickProfilePhoto();
-      if (!allowed) Alert.alert(t.profile.changePhoto, t.profile.photoDenied);
+      if (!allowed) showAlert(t.profile.changePhoto, t.profile.photoDenied);
     } catch (error) {
       console.error('Unable to update profile photo.', error);
-      Alert.alert(t.profile.changePhoto, t.profile.photoFailed);
+      showAlert(t.profile.changePhoto, t.profile.photoFailed);
     }
   };
 
@@ -161,7 +161,7 @@ export default function ProfileScreen() {
       choosePhoto();
       return;
     }
-    Alert.alert(t.profile.changePhoto, undefined, [
+    showAlert(t.profile.changePhoto, undefined, [
       { text: t.profile.choosePhoto, onPress: choosePhoto },
       { text: t.profile.removePhoto, style: 'destructive', onPress: removeProfilePhoto },
       { text: t.profile.cancel, style: 'cancel' },

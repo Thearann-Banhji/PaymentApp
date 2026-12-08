@@ -21,7 +21,13 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro",
+      "name": "Banhji",
+      "shortName": "Banhji",
+      "themeColor": "#f5f9ff",
+      "backgroundColor": "#f5f9ff"
     },
     "plugins": [
       "expo-router",
@@ -38,7 +44,9 @@
         "expo-media-library",
         {
           "savePhotosPermission": "Allow Banhji to save payment QR codes to your photos.",
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ],
       [

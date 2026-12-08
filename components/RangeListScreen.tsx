@@ -7,6 +7,7 @@ import type { DateRange } from "../services/dateRange";
 import { ListStatus } from "./ListStatus";
 import { RangeFilter } from "./RangeFilter";
 import { useTheme } from "../theme/ThemeProvider";
+import { isTelegram } from "../services/telegram";
 
 type Props<T> = {
   eyebrow: string;
@@ -19,6 +20,8 @@ type Props<T> = {
 };
 
 /** Shared layout for the Invoices and Receipts tabs: header, range filter, status and list. */
+const pullToRefresh = !isTelegram();
+
 export function RangeListScreen<T>({
   eyebrow,
   title,
@@ -35,13 +38,14 @@ export function RangeListScreen<T>({
       <LinearGradient colors={["#f5f9ff", "#edf5ff"]} style={styles.background}>
         <ScrollView
           contentContainerStyle={styles.content}
+          // Pull-to-refresh fires during normal scrolling in Telegram's webview.
           refreshControl={
-            <RefreshControl
+            pullToRefresh ? <RefreshControl
               refreshing={refreshing}
               onRefresh={refresh}
               colors={[c.primary]}
               tintColor={c.primary}
-            />
+            /> : undefined
           }
         >
           <Text style={styles.eyebrow}>{eyebrow}</Text>

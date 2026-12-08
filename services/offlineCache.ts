@@ -1,12 +1,6 @@
-import { File, Paths } from "expo-file-system";
-import { Platform } from "react-native";
+import { getJson, setJson } from "./storage";
 
-// Web has no documents folder; it just goes without the offline copy.
-const persistent = Platform.OS !== "web";
-
-function cacheFile(key: string) {
-  return new File(Paths.document, `cache-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
-}
+const cacheKey = (key: string) => `cache-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`;
 
 /**
  * Runs `load` and saves its result on the device. When `load` fails (offline,
@@ -16,23 +10,16 @@ function cacheFile(key: string) {
 export async function withOfflineCache<T>(key: string, load: () => Promise<T>): Promise<T> {
   try {
     const result = await load();
-    if (persistent) {
-      try {
-        cacheFile(key).write(JSON.stringify(result));
-      } catch (error) {
-        console.error("Unable to save offline copy.", error);
-      }
-    }
+    setJson(cacheKey(key), result);
     return result;
   } catch (error) {
-    if (persistent) {
-      try {
-        const file = cacheFile(key);
-        if (file.exists) return JSON.parse(file.textSync()) as T;
-      } catch {
-        // Fall through to the original error.
-      }
-    }
+    const cached = getJson<T>(cacheKey(key));
+    if (cached !== null) return cached;
     throw error;
   }
+}
+
+/** The last saved result for `key`, if any (shown instantly while reloading). */
+export function readOfflineCache<T>(key: string): T | null {
+  return getJson<T>(cacheKey(key));
 }

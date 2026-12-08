@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <!-- No pinch/double-tap zoom: it fights Telegram's own gestures. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <!-- Telegram Mini App API; must load before the app bundle. Harmless in a normal browser. -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style id="expo-reset">
+      /* Size from the webview itself, not Telegram's --tg-viewport-* variables:
+         when the Mini App is restored from its minimised bar those can be 0
+         or stale, which collapsed the whole app (tab bar at top, no content). */
+      html, body { height: 100%; min-height: 100%; margin: 0; overscroll-behavior: none; background-color: #f5f9ff; }
+      body {
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #root { display: flex; flex-direction: column; height: 100%; min-height: 100%; flex: 1; }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 import type { Invoice } from "../constants/invoice";
 import { rangeDates, type DateRange } from "./dateRange";
-import { withOfflineCache } from "./offlineCache";
+import { readOfflineCache, withOfflineCache } from "./offlineCache";
 
 const RECEIVABLE_URL =
   "https://apis.banhji.com/transaction-billing/wcp-receivable/institute";
@@ -128,12 +128,19 @@ async function fetchInvoiceHistory(
   }));
 }
 
+const unpaidKey = (instituteId: string, customerId: string) => `unpaid-${instituteId}-${customerId}`;
+
+/** The last saved unpaid invoices, shown instantly while fresh ones load. */
+export function getCachedCustomerInvoices(instituteId: string, customerId: string) {
+  return readOfflineCache<Invoice[]>(unpaidKey(instituteId, customerId));
+}
+
 /** Unpaid invoices for the customer; falls back to the last saved copy when offline. */
 export function getCustomerInvoices(
   instituteId: string,
   customerId: string,
 ): Promise<Invoice[]> {
-  return withOfflineCache(`unpaid-${instituteId}-${customerId}`, () => fetchCustomerInvoices(instituteId, customerId));
+  return withOfflineCache(unpaidKey(instituteId, customerId), () => fetchCustomerInvoices(instituteId, customerId));
 }
 
 /** Invoice history for the customer; falls back to the last saved copy when offline. */
