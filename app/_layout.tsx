@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { reloadProfileDetails } from '../hooks/useProfileDetails';
 import { LanguageProvider } from '../i18n/LanguageProvider';
 import { restoreFromCloud } from '../services/storage';
+import { linkTelegramToCustomer } from '../services/telegramLink';
 import { initTelegram, isTelegram, telegramReady } from '../services/telegram';
 import { ThemeProvider } from '../theme/ThemeProvider';
 
@@ -37,6 +38,8 @@ export default function RootLayout() {
     restored.finally(() => {
       setReady(true);
       telegramReady();
+      // Retry a Telegram-id save that failed earlier (no-op once saved).
+      void linkTelegramToCustomer();
     });
   }, []);
 

@@ -76,3 +76,26 @@ export async function updateCustomerContact(
     throw new Error(`Customer update failed (${body.statusCode ?? response.status})`);
   }
 }
+
+/**
+ * Saves the Telegram user id on the customer record (field `telegramId`),
+ * using the same load-then-save as updateCustomerContact. Skips the save when
+ * the record already has this id.
+ */
+export async function updateCustomerTelegramId(
+  instituteId: string,
+  customerId: string,
+  telegramId: string,
+) {
+  const customer = await fetchCustomer(instituteId, customerId);
+  if (String(customer.telegramId ?? "") === telegramId) return;
+  const response = await fetch(`${CUSTOMER_URL}/${instituteId}/add`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ ...customer, id: customer.id || customerId, telegramId }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { statusCode?: number };
+  if (!response.ok || (body.statusCode !== undefined && body.statusCode !== 201)) {
+    throw new Error(`Customer Telegram update failed (${body.statusCode ?? response.status})`);
+  }
+}

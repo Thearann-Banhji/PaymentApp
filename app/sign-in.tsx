@@ -23,6 +23,8 @@ import { removeProfilePhoto } from '../hooks/useProfilePhoto';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { useTheme, useThemedStyles, type AccentColors } from '../theme/ThemeProvider';
 import { showAlert } from '../services/dialog';
+import { fetchCustomerContact } from '../services/customers';
+import { linkTelegramToCustomer } from '../services/telegramLink';
 import { canScanWithTelegram, getStartParam, getTelegram, scanQrWithTelegram } from '../services/telegram';
 
 export default function SignInScreen() {
@@ -52,6 +54,18 @@ export default function SignInScreen() {
       await saveProfileDetails(profile);
       // A new sign-in starts without the previous account's photo.
       removeProfilePhoto();
+      // In the background: load the real name/phone from the customer record,
+      // then (in Telegram) save the Telegram id on the customer.
+      fetchCustomerContact(profile.institute, profile.id)
+        .then((contact) =>
+          saveProfileDetails({
+            ...(contact.name && { name: contact.name }),
+            ...(contact.alternativeName && { alternativeName: contact.alternativeName }),
+            ...(contact.phone && { phone: contact.phone }),
+          }),
+        )
+        .catch((error) => console.warn('Unable to load customer details.', error))
+        .finally(() => void linkTelegramToCustomer());
       router.replace('/');
     } catch (error) {
       console.error('Unable to save scanned profile.', error);

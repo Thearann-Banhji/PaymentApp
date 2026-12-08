@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { customer, INSTITUTE_ID } from "../constants/invoice";
 import { flushToCloud, getJson, hasItem, removeItem, setItem, setJson } from "../services/storage";
 
 export type ProfileDetails = {
@@ -17,13 +16,15 @@ export type ProfileDetails = {
 const DETAILS_KEY = "profile.json";
 const PENDING_KEY = "profile-pending.json";
 const FIELDS = ["id", "institute", "contract", "contractId", "phone", "name", "alternativeName"] as const;
+// No demo data: before sign-in (or for fields the QR doesn't carry) values are
+// empty, so only the scanned code and the customer API fill the profile.
 const defaults: ProfileDetails = {
-  id: customer.id,
-  institute: INSTITUTE_ID,
-  contract: customer.contract,
+  id: "",
+  institute: "",
+  contract: "",
   contractId: "",
-  phone: customer.phone,
-  name: customer.name,
+  phone: "",
+  name: "",
   alternativeName: "",
 };
 

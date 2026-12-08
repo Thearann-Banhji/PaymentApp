@@ -5,7 +5,7 @@ type PopupButton = { id?: string; type?: "default" | "ok" | "close" | "cancel" |
 
 type TelegramWebApp = {
   initData: string;
-  initDataUnsafe: { start_param?: string; user?: { language_code?: string } };
+  initDataUnsafe: { start_param?: string; user?: { id?: number; language_code?: string } };
   platform: string;
   version: string;
   ready(): void;
@@ -82,6 +82,12 @@ export function initTelegram(background = "#f5f9ff") {
 /** Hides Telegram's loading placeholder; call once the first screen can render. */
 export function telegramReady() {
   getTelegram()?.ready();
+}
+
+/** The Telegram user id of whoever opened the Mini App, or null outside Telegram. */
+export function getTelegramUserId(): string | null {
+  const id = getTelegram()?.initDataUnsafe.user?.id;
+  return id ? String(id) : null;
 }
 
 /** The `startapp` parameter of a t.me/<bot>/<app>?startapp=… link, if any. */
