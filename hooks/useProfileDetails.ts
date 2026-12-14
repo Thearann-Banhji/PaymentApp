@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { flushToCloud, getJson, hasItem, removeItem, setJson } from "../services/storage";
+import { flushToCloud, getJson, getItem, hasItem, removeItem, setItem, setJson } from "../services/storage";
 
 export type ProfileDetails = {
   /** Customer id */
@@ -16,6 +16,8 @@ export type ProfileDetails = {
 const DETAILS_KEY = "profile.json";
 // Every customer signed in on this device (one Telegram user may pay for several).
 const ACCOUNTS_KEY = "profile-accounts.json";
+// "1" when every account's transactions are shown together (the default), "0" for one account.
+const VIEW_ALL_KEY = "account-view-all";
 // JSON list of account keys signed out here; the Telegram sync doesn't re-add them.
 const HIDDEN_KEY = "profile-hidden.json";
 // JSON list of account keys whose offline edit still has to be sent.
@@ -54,6 +56,7 @@ export function accountKey(account: Pick<ProfileDetails, "institute" | "id">) {
 let details: ProfileDetails = defaults;
 let accounts: ProfileDetails[] = [];
 let signedIn = false;
+let viewAll = getItem(VIEW_ALL_KEY) !== "0";
 
 /** (Re)reads the saved profile, e.g. after Telegram CloudStorage restored it. */
 export function reloadProfileDetails() {
@@ -167,6 +170,21 @@ export async function mergeAccounts(found: Partial<ProfileDetails>[]) {
 export async function switchAccount(key: string) {
   const account = accounts.find((item) => accountKey(item) === key);
   if (account && key !== accountKey(details)) await setCurrent(account);
+}
+
+/** Shows every account's transactions together (true) or only the current account's. */
+export function setViewAll(next: boolean) {
+  if (next === viewAll) return;
+  viewAll = next;
+  setItem(VIEW_ALL_KEY, next ? "1" : "0");
+  notify();
+}
+
+const getViewAll = () => viewAll;
+
+/** True when "All accounts" is selected; follows setViewAll. */
+export function useViewAll() {
+  return useSyncExternalStore(subscribe, getViewAll);
 }
 
 const getAccounts = () => accounts;

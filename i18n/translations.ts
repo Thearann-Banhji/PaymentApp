@@ -136,6 +136,8 @@ const en = {
     accounts: 'Accounts',
     addAccount: 'Add account',
     switchAccount: 'Switch account',
+    allAccounts: 'All accounts',
+    accountCount: (count: number) => `${count} accounts`,
   },
 };
 
@@ -277,6 +279,8 @@ const km: Translation = {
     accounts: 'គណនីទាំងអស់',
     addAccount: 'បន្ថែមគណនី',
     switchAccount: 'ប្ដូរគណនី',
+    allAccounts: 'គណនីទាំងអស់',
+    accountCount: (count: number) => `${count} គណនី`,
   },
 };
 

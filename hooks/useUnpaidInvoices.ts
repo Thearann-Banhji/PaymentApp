@@ -1,24 +1,33 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Invoice } from "../constants/invoice";
-import { useProfileDetails } from "./useProfileDetails";
+import { loadForAccounts, useViewedAccounts } from "./useViewedAccounts";
 import { getCachedCustomerInvoices, getCustomerInvoices } from "../services/invoices";
 
 /** Switching back to a tab reloads only when the data is older than this. */
 export const REFOCUS_RELOAD_MS = 60_000;
 
-/** The customer's unpaid invoices, plus their count and total, with retry and pull-to-refresh. */
+/** Last saved unpaid invoices of the shown accounts, or null when none is saved. */
+function cachedInvoices(accounts: ReturnType<typeof useViewedAccounts>) {
+  const lists = accounts.map((a) => getCachedCustomerInvoices(a.institute, a.id));
+  return lists.every((list) => list === null) ? null : lists.flatMap((list) => list ?? []);
+}
+
+/**
+ * Unpaid invoices of the shown accounts (all of them by default), plus their
+ * count and total, with retry and pull-to-refresh.
+ */
 export function useUnpaidInvoices() {
-  const { institute, id } = useProfileDetails();
+  const accounts = useViewedAccounts();
   // Start from the last saved list so the screen isn't empty while loading.
-  const [invoices, setInvoices] = useState<Invoice[]>(() => getCachedCustomerInvoices(institute, id) ?? []);
-  const [loading, setLoading] = useState(() => getCachedCustomerInvoices(institute, id) === null);
+  const [invoices, setInvoices] = useState<Invoice[]>(() => cachedInvoices(accounts) ?? []);
+  const [loading, setLoading] = useState(() => cachedInvoices(accounts) === null);
   const lastLoaded = useRef(0);
   const [error, setError] = useState(false);
 
   const fetchInvoices = useCallback(
     () =>
-      getCustomerInvoices(institute, id)
+      loadForAccounts(accounts, (account) => getCustomerInvoices(account.institute, account.id))
         .then((items) => {
           lastLoaded.current = Date.now();
           setInvoices(items);
@@ -29,7 +38,7 @@ export function useUnpaidInvoices() {
           setError(true);
         })
         .finally(() => setLoading(false)),
-    [institute, id],
+    [accounts],
   );
 
   useEffect(() => {

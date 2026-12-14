@@ -10,6 +10,10 @@ export type Invoice = {
   currency?: string;
   /** Invoice value in USD (base currency). */
   amountUsd?: number;
+  /** Customer the item belongs to; set when several accounts are shown together. */
+  instituteId?: string;
+  customerId?: string;
+  customerName?: string;
 };
 
 export const invoices: Invoice[] = [

@@ -4,6 +4,10 @@ import { withOfflineCache } from "./offlineCache";
 const TXN_LIST_URL = "https://apis.banhji.com/transaction-billing/txn/institute";
 
 export type Receipt = {
+  /** Customer the item belongs to; set when several accounts are shown together. */
+  instituteId?: string;
+  customerId?: string;
+  customerName?: string;
   id: string;
   /** Receipt number, e.g. OR-2610-00001. */
   reference: string;

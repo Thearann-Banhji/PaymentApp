@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { TabHeader } from "../../components/AccountSwitcher";
+import { ownedKey } from "../../hooks/useViewedAccounts";
 import { InvoiceSummaryCard } from "../../components/home/InvoiceSummaryCard";
 import { PaymentSheet } from "../../components/home/PaymentSheet";
 import { onPaymentRequest } from "../../hooks/payRequest";
@@ -33,8 +34,9 @@ export default function HomeScreen() {
     useUnpaidInvoices();
   const [selectedReference, setSelectedReference] = useState<string>();
   const [paymentVisible, setPaymentVisible] = useState(false);
+  // Keyed by customer too: two accounts can have the same invoice reference.
   const invoice =
-    invoices.find((item) => item.reference === selectedReference) ??
+    invoices.find((item) => ownedKey(item) === selectedReference) ??
     invoices[0];
 
   // The center Pay tab button opens the sheet for the selected invoice.
@@ -97,21 +99,23 @@ export default function HomeScreen() {
           ) : null}
 
           {invoices.map((item) => {
-            const isSelected = item.reference === invoice?.reference;
+            const isSelected = invoice !== undefined && ownedKey(item) === ownedKey(invoice);
             return (
               <Pressable
                 accessibilityRole="radio"
                 accessibilityState={{ checked: isSelected }}
-                key={item.reference}
-                onPress={() => setSelectedReference(item.reference)}
+                key={ownedKey(item)}
+                onPress={() => setSelectedReference(ownedKey(item))}
                 style={[
                   styles.invoiceCard,
                   isSelected && styles.invoiceCardSelected,
                 ]}
               >
                 <View style={styles.invoiceHeader}>
-                  <Text style={styles.invoiceHeading}>
-                    {t.home.unpaidInvoice}
+                  <Text numberOfLines={1} style={styles.invoiceHeading}>
+                    {invoices.some((other) => other.customerId !== item.customerId)
+                      ? item.customerName
+                      : t.home.unpaidInvoice}
                   </Text>
                   <View style={styles.statusBadge}>
                     <Text style={styles.statusText}>{t.home.notPaid}</Text>

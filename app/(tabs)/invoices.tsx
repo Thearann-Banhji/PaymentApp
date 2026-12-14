@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { DocumentCard } from "../../components/DocumentCard";
 import { RangeListScreen } from "../../components/RangeListScreen";
-import { useProfileDetails } from "../../hooks/useProfileDetails";
+import { loadForAccounts, ownedKey, useViewedAccounts } from "../../hooks/useViewedAccounts";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import type { DateRange } from "../../services/dateRange";
 import {
@@ -10,11 +10,13 @@ import {
 } from "../../services/invoices";
 
 export default function InvoicesScreen() {
-  const { institute, id } = useProfileDetails();
+  const accounts = useViewedAccounts();
+  const many = accounts.length > 1;
   const { t, formatDate, formatAmount } = useLanguage();
   const fetchInvoices = useCallback(
-    (range: DateRange) => getInvoiceHistory(institute, id, range),
-    [institute, id],
+    (range: DateRange) =>
+      loadForAccounts(accounts, (account) => getInvoiceHistory(account.institute, account.id, range)),
+    [accounts],
   );
 
   return (
@@ -25,10 +27,14 @@ export default function InvoicesScreen() {
       fetchItems={fetchInvoices}
       renderItem={(invoice: InvoiceHistoryItem) => (
         <DocumentCard
-          key={invoice.id}
+          key={ownedKey(invoice)}
           icon="document-text-outline"
           title={invoice.reference}
-          subtitle={t.invoices.issued(formatDate(invoice.date))}
+          subtitle={
+            many
+              ? `${invoice.customerName} · ${t.invoices.issued(formatDate(invoice.date))}`
+              : t.invoices.issued(formatDate(invoice.date))
+          }
           statusLabel={invoice.paid ? t.invoices.paid : t.invoices.unpaid}
           paid={invoice.paid}
           footerLabel={invoice.paid ? t.invoices.amount : t.invoices.amountDue}

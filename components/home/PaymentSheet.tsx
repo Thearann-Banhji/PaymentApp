@@ -139,11 +139,14 @@ export function PaymentSheet({ invoice, visible, onClose }: Props) {
   const khqrRequest = useRef<{ key: string; promise: Promise<KhqrResult> } | null>(null);
   // The finished result, readable synchronously so a tap can open ABA at once.
   const khqrReady = useRef<{ key: string; result: KhqrResult } | null>(null);
-  const khqrKey = () => `${profile.institute}:${invoice?.reference}`;
+  // In "All accounts" the invoice may belong to another customer than the current one.
+  const institute = invoice?.instituteId ?? profile.institute;
+  const customerId = invoice?.customerId ?? profile.id;
+  const khqrKey = () => `${institute}:${customerId}:${invoice?.reference}`;
   const getKhqr = () => {
     const key = khqrKey();
     if (khqrRequest.current?.key !== key) {
-      const promise = generateKhqr(profile.institute, toPaymentInvoice(invoice!, profile.id));
+      const promise = generateKhqr(institute, toPaymentInvoice(invoice!, customerId));
       promise.then(
         (result) => {
           if (khqrRequest.current?.promise === promise) khqrReady.current = { key, result };

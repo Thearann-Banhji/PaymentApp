@@ -5,9 +5,11 @@ import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   accountKey,
+  setViewAll,
   switchAccount,
   useAccounts,
   useProfileDetails,
+  useViewAll,
   type ProfileDetails,
 } from '../hooks/useProfileDetails';
 import { usePhotoFor, useProfilePhoto } from '../hooks/useProfilePhoto';
@@ -31,6 +33,8 @@ function AccountRow({
   const photo = usePhotoFor(key);
   const select = async () => {
     onDone?.();
+    // Picking one account shows only its transactions.
+    setViewAll(false);
     if (current) return;
     try {
       await switchAccount(key);
@@ -76,13 +80,38 @@ export function AccountList({ onDone }: { onDone?: () => void }) {
   const { t } = useLanguage();
   const accounts = useAccounts();
   const currentKey = accountKey(useProfileDetails());
+  const all = useViewAll() && accounts.length > 1;
   return (
     <View>
+      {accounts.length > 1 && (
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: all }}
+          onPress={() => {
+            onDone?.();
+            setViewAll(true);
+          }}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          <View style={styles.avatar}>
+            <Ionicons name="people" size={20} color={c.primary} />
+          </View>
+          <View style={styles.copy}>
+            <Text numberOfLines={1} style={styles.name}>
+              {t.profile.allAccounts}
+            </Text>
+            <Text numberOfLines={1} style={styles.caption}>
+              {t.profile.accountCount(accounts.length)}
+            </Text>
+          </View>
+          {all && <Ionicons name="checkmark-circle" size={22} color={c.primary} />}
+        </Pressable>
+      )}
       {accounts.map((account) => (
         <AccountRow
           key={accountKey(account)}
           account={account}
-          current={accountKey(account) === currentKey}
+          current={!all && accountKey(account) === currentKey}
           onDone={onDone}
         />
       ))}
@@ -114,6 +143,9 @@ export function AccountSwitcher({ children }: { children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const profile = useProfileDetails();
   const photo = useProfilePhoto();
+  const viewAll = useViewAll();
+  const accountCount = useAccounts().length;
+  const all = viewAll && accountCount > 1;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
 
@@ -128,10 +160,12 @@ export function AccountSwitcher({ children }: { children?: ReactNode }) {
         {children ?? (
           <View style={styles.pill}>
             <Text numberOfLines={1} style={styles.pillName}>
-              {profile.name || profile.id}
+              {all ? t.profile.allAccounts : profile.name || profile.id}
             </Text>
             <View style={styles.pillAvatar}>
-              {photo ? (
+              {all ? (
+                <Ionicons name="people" size={22} color={c.primary} />
+              ) : photo ? (
                 <Image source={{ uri: photo }} style={styles.photo} />
               ) : (
                 <Ionicons name="person" size={24} color={c.primary} />
