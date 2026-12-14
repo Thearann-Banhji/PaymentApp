@@ -1,5 +1,5 @@
 import { getProfileDetails, isSignedIn, mergeAccounts } from "../hooks/useProfileDetails";
-import { fetchTelegramAccounts, updateCustomerTelegramId } from "./customers";
+import { fetchTelegramAccounts, updateCustomerTelegramId, type TelegramAccount } from "./customers";
 import { getJson, getItem, setJson } from "./storage";
 import { getInitData, getTelegramUserId } from "./telegram";
 
@@ -36,16 +36,27 @@ export async function linkTelegramToCustomer() {
 }
 
 /**
- * Inside Telegram, loads every customer already linked to this Telegram user and
- * adds them to the account list, signing in with the first when nobody is
- * signed in. Never throws: offline or an older server just leaves the list as is.
+ * Inside Telegram, starts loading every customer linked to this Telegram user.
+ * Started at launch, in parallel with the CloudStorage restore. Resolves to an
+ * empty list outside Telegram, offline, or before the server is configured.
  */
-export async function syncTelegramAccounts() {
+export function fetchLinkedAccounts(): Promise<TelegramAccount[]> {
   const initData = getInitData();
-  if (!initData) return;
-  try {
-    await mergeAccounts(await fetchTelegramAccounts(initData));
-  } catch (error) {
+  if (!initData) return Promise.resolve([]);
+  return fetchTelegramAccounts(initData).catch((error) => {
     console.warn("Unable to load Telegram accounts.", error);
+    return [];
+  });
+}
+
+/**
+ * Adds the linked customers to the account list (signing in with the first
+ * when nobody is signed in), so "All accounts" shows every one. Never throws.
+ */
+export async function applyLinkedAccounts(accounts: TelegramAccount[]) {
+  try {
+    await mergeAccounts(accounts);
+  } catch (error) {
+    console.warn("Unable to save Telegram accounts.", error);
   }
 }
