@@ -13,7 +13,6 @@ const isWeb = Platform.OS === "web";
 const CLOUD_KEYS = new Set([
   "profile.json",
   "profile-accounts.json",
-  "profile-hidden.json",
   "profile-pending.json",
   "theme.json",
 ]);
@@ -67,7 +66,7 @@ export async function restoreFromCloud(timeoutMs?: number): Promise<boolean> {
       if (merged) {
         storage.setItem(key, merged);
         // Send the union back, so the other devices get this one's entries too.
-        void cloudSet(key, merged);
+        void syncToCloud(key);
         changed = true;
       }
     } catch {
@@ -77,10 +76,25 @@ export async function restoreFromCloud(timeoutMs?: number): Promise<boolean> {
   return changed;
 }
 
-/** Waits until a backed-up key reaches Telegram CloudStorage (no-op elsewhere). */
+// One cloud write at a time per key. Each write sends the key's value as it is
+// when the write starts, so a slow older write can never land after (and
+// overwrite) a newer one, which left Telegram's copy of the account list stale.
+const cloudWrites = new Map<string, Promise<void>>();
+
+function syncToCloud(key: string): Promise<void> {
+  const previous = cloudWrites.get(key) ?? Promise.resolve();
+  const next = previous.then(async () => {
+    const value = webStorage()?.getItem(key) ?? null;
+    if (value === null) cloudRemove(key);
+    else await cloudSet(key, value);
+  });
+  cloudWrites.set(key, next);
+  return next;
+}
+
+/** Waits until a backed-up key's latest value reaches Telegram CloudStorage (no-op elsewhere). */
 export async function flushToCloud(key: string) {
-  const value = isWeb && CLOUD_KEYS.has(key) ? webStorage()?.getItem(key) : null;
-  if (value) await cloudSet(key, value);
+  if (isWeb && CLOUD_KEYS.has(key)) await syncToCloud(key);
 }
 
 function fileFor(key: string) {
@@ -112,7 +126,7 @@ export function setItem(key: string, value: string): boolean {
       const storage = webStorage();
       if (!storage) return false;
       storage.setItem(key, value);
-      if (CLOUD_KEYS.has(key)) void cloudSet(key, value);
+      if (CLOUD_KEYS.has(key)) void syncToCloud(key);
       return true;
     }
     fileFor(key).writeSync(value);
@@ -127,7 +141,7 @@ export function removeItem(key: string) {
   try {
     if (isWeb) {
       webStorage()?.removeItem(key);
-      if (CLOUD_KEYS.has(key)) cloudRemove(key);
+      if (CLOUD_KEYS.has(key)) void syncToCloud(key);
       return;
     }
     const file = fileFor(key);
