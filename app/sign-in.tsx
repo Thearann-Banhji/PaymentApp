@@ -18,8 +18,15 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
-import { parseProfileQr, saveProfileDetails, useSignedIn } from '../hooks/useProfileDetails';
-import { removeProfilePhoto } from '../hooks/useProfilePhoto';
+import {
+  accountKey,
+  addAccount,
+  getProfileDetails,
+  parseProfileQr,
+  saveProfileDetails,
+  useSignedIn,
+} from '../hooks/useProfileDetails';
+import { useTelegramBackButton } from '../hooks/useTelegramBackButton';
 import { useLanguage } from '../i18n/LanguageProvider';
 import { useTheme, useThemedStyles, type AccentColors } from '../theme/ThemeProvider';
 import { showAlert } from '../services/dialog';
@@ -51,18 +58,21 @@ export default function SignInScreen() {
       return;
     }
     try {
-      await saveProfileDetails(profile);
-      // A new sign-in starts without the previous account's photo.
-      removeProfilePhoto();
+      // Other accounts stay saved, so one Telegram user can switch between customers.
+      await addAccount(profile);
       // In the background: load the real name/phone from the customer record,
       // then (in Telegram) save the Telegram id on the customer.
+      const key = accountKey(profile);
       fetchCustomerContact(profile.institute, profile.id)
         .then((contact) =>
-          saveProfileDetails({
-            ...(contact.name && { name: contact.name }),
-            ...(contact.alternativeName && { alternativeName: contact.alternativeName }),
-            ...(contact.phone && { phone: contact.phone }),
-          }),
+          // Skip if the user already switched to another account.
+          accountKey(getProfileDetails()) !== key
+            ? undefined
+            : saveProfileDetails({
+                ...(contact.name && { name: contact.name }),
+                ...(contact.alternativeName && { alternativeName: contact.alternativeName }),
+                ...(contact.phone && { phone: contact.phone }),
+              }),
         )
         .catch((error) => console.warn('Unable to load customer details.', error))
         .finally(() => void linkTelegramToCustomer());
@@ -75,7 +85,11 @@ export default function SignInScreen() {
 
   // billflow://sign-in?code=<same text as the QR> signs in without the camera,
   // as does a Telegram link t.me/<bot>/<app>?startapp=<base64url code>.
-  const { code: codeParam } = useLocalSearchParams<{ code?: string }>();
+  // `add=1` (from Profile → Add account) scans another customer while signed in.
+  const { code: codeParam, add } = useLocalSearchParams<{ code?: string; add?: string }>();
+  const adding = signedIn && add === '1';
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  useTelegramBackButton(adding, close);
   const [startParam] = useState(getStartParam);
   const code = codeParam ?? startParam;
   useEffect(() => {
@@ -129,7 +143,7 @@ export default function SignInScreen() {
   // In Telegram, open the scanner by itself (unless a sign-in link already
   // carries the code): shortly after the screen appears, so Telegram has
   // finished starting, and again whenever the user returns to the Mini App.
-  const autoScan = inTelegram && !code && !signedIn;
+  const autoScan = inTelegram && !code && (!signedIn || adding);
   useEffect(() => {
     if (!autoScan) return;
     const timer = setTimeout(scanWithTelegram, 400);
@@ -144,8 +158,8 @@ export default function SignInScreen() {
   }, [autoScan]);
 
   // Already signed in (e.g. Telegram reopened on /sign-in): go home, don't scan again.
-  // A sign-in link with a code still switches account.
-  if (signedIn && !code) return <Redirect href="/" />;
+  // A sign-in link with a code still adds/switches account.
+  if (signedIn && !code && !adding) return <Redirect href="/" />;
 
   const rescan = () => {
     scanLock.current = false;
@@ -160,6 +174,16 @@ export default function SignInScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
+          {adding && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.profile.cancel}
+              onPress={close}
+              style={styles.closeButton}
+            >
+              <Ionicons name="close" size={22} color="#10284f" />
+            </Pressable>
+          )}
           <LanguageSwitcher />
           <View style={styles.brand}>
             <View style={styles.brandIcon}>
@@ -282,6 +306,7 @@ export default function SignInScreen() {
 
 const createStyles = (c: AccentColors) =>
   StyleSheet.create({
+  closeButton: { alignSelf: 'flex-start', padding: 6 },
   safeArea: { backgroundColor: '#f5f9ff', flex: 1 },
   background: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 24, paddingBottom: 20, paddingTop: 16 },

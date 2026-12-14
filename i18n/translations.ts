@@ -133,6 +133,8 @@ const en = {
     photoDenied: 'Allow photo access in Settings to set a profile photo.',
     photoFailed: 'Could not update the photo. Please try again.',
     signOut: 'Sign Out',
+    accounts: 'Accounts',
+    addAccount: 'Add account',
   },
 };
 
@@ -271,6 +273,8 @@ const km: Translation = {
     photoDenied: 'សូមអនុញ្ញាតការចូលប្រើរូបភាពក្នុងការកំណត់ ដើម្បីដាក់រូបភាពគណនី។',
     photoFailed: 'មិនអាចប្តូររូបភាពបានទេ។ សូមព្យាយាមម្តងទៀត។',
     signOut: 'ចាកចេញ',
+    accounts: 'គណនីទាំងអស់',
+    addAccount: 'បន្ថែមគណនី',
   },
 };
 

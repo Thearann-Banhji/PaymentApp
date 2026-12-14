@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { flushToCloud, getJson, hasItem, removeItem, setItem, setJson } from "../services/storage";
+import { flushToCloud, getJson, hasItem, removeItem, setJson } from "../services/storage";
 
 export type ProfileDetails = {
   /** Customer id */
@@ -14,6 +14,9 @@ export type ProfileDetails = {
 
 // Saved on the device (documents folder on native, localStorage on web/Telegram).
 const DETAILS_KEY = "profile.json";
+// Every customer signed in on this device (one Telegram user may pay for several).
+const ACCOUNTS_KEY = "profile-accounts.json";
+// JSON list of account keys whose offline edit still has to be sent.
 const PENDING_KEY = "profile-pending.json";
 const FIELDS = ["id", "institute", "contract", "contractId", "phone", "name", "alternativeName"] as const;
 // No demo data: before sign-in (or for fields the QR doesn't carry) values are
@@ -41,7 +44,13 @@ function normalize(raw: Record<string, unknown>, fallback: ProfileDetails): Prof
   return result;
 }
 
+/** Identifies a customer account: the same customer id can exist in two institutes. */
+export function accountKey(account: Pick<ProfileDetails, "institute" | "id">) {
+  return `${account.institute}:${account.id}`;
+}
+
 let details: ProfileDetails = defaults;
+let accounts: ProfileDetails[] = [];
 let signedIn = false;
 
 /** (Re)reads the saved profile, e.g. after Telegram CloudStorage restored it. */
@@ -49,6 +58,17 @@ export function reloadProfileDetails() {
   const saved = getJson<Record<string, unknown>>(DETAILS_KEY);
   details = saved ? normalize(saved, defaults) : defaults;
   signedIn = saved !== null;
+  const list = getJson<unknown>(ACCOUNTS_KEY);
+  accounts = Array.isArray(list)
+    ? list
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+        .map((item) => normalize(item, defaults))
+        .filter((item) => item.id && item.institute)
+    : [];
+  // Older installs saved only the current profile: start the list with it.
+  if (signedIn && details.id && !accounts.some((a) => accountKey(a) === accountKey(details))) {
+    accounts = [...accounts, details];
+  }
   listeners.forEach((listener) => listener());
 }
 const listeners = new Set<() => void>();
@@ -66,24 +86,64 @@ function getDetails() {
   return details;
 }
 
-/** Saves a partial update merged over the current profile. */
-export async function saveProfileDetails(next: Partial<ProfileDetails>) {
-  const merged = { ...details, ...next };
-  if (!setJson(DETAILS_KEY, merged)) throw new Error("Unable to save profile.");
-  details = merged;
+/** Makes `next` the current profile and keeps the account list in step with it. */
+async function setCurrent(next: ProfileDetails) {
+  if (!setJson(DETAILS_KEY, next)) throw new Error("Unable to save profile.");
+  const key = accountKey(next);
+  const index = accounts.findIndex((account) => accountKey(account) === key);
+  accounts = index === -1 ? [...accounts, next] : accounts.map((a, i) => (i === index ? next : a));
+  setJson(ACCOUNTS_KEY, accounts);
+  details = next;
   signedIn = true;
   notify();
   // In Telegram, make sure the backup is saved before the user can close the app.
-  await flushToCloud(DETAILS_KEY);
+  await Promise.all([flushToCloud(DETAILS_KEY), flushToCloud(ACCOUNTS_KEY)]);
 }
 
-/** True when an offline edit still has to be sent to the server. */
+/** Saves a partial update merged over the current profile. */
+export async function saveProfileDetails(next: Partial<ProfileDetails>) {
+  await setCurrent({ ...details, ...next });
+}
+
+/**
+ * Signs in with a scanned profile and keeps the other accounts. A customer
+ * already on this device keeps its saved name/phone unless the code has new ones.
+ */
+export async function addAccount(profile: ProfileDetails) {
+  const known = accounts.find((account) => accountKey(account) === accountKey(profile));
+  const filled = Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== ""));
+  await setCurrent({ ...defaults, ...known, ...filled });
+}
+
+/** Makes another saved account the current one. */
+export async function switchAccount(key: string) {
+  const account = accounts.find((item) => accountKey(item) === key);
+  if (account && key !== accountKey(details)) await setCurrent(account);
+}
+
+const getAccounts = () => accounts;
+
+/** All accounts signed in on this device, the current one included. */
+export function useAccounts() {
+  return useSyncExternalStore(subscribe, getAccounts);
+}
+
+function pendingKeys(): string[] {
+  const saved = getJson<unknown>(PENDING_KEY);
+  if (Array.isArray(saved)) return saved.filter((key): key is string => typeof key === "string");
+  // Older installs saved "{}" for the (only) current account.
+  return hasItem(PENDING_KEY) ? [accountKey(details)] : [];
+}
+
+/** True when an offline edit of the current account still has to be sent to the server. */
 export function hasPendingSync() {
-  return hasItem(PENDING_KEY);
+  return pendingKeys().includes(accountKey(details));
 }
 
-export function setPendingSync(pending: boolean) {
-  if (pending) setItem(PENDING_KEY, "{}");
+export function setPendingSync(pending: boolean, key = accountKey(details)) {
+  const others = pendingKeys().filter((item) => item !== key);
+  const next = pending ? [...others, key] : others;
+  if (next.length) setJson(PENDING_KEY, next);
   else removeItem(PENDING_KEY);
 }
 
@@ -99,13 +159,24 @@ export function useSignedIn() {
   return useSyncExternalStore(subscribe, getSignedIn);
 }
 
-/** Forgets the saved profile so the next launch shows sign-in. */
-export function signOut() {
+/**
+ * Signs the current account out. When other accounts are saved, the next one
+ * becomes current and this returns true; otherwise sign-in shows next launch.
+ */
+export async function signOut(): Promise<boolean> {
+  const key = accountKey(details);
+  setPendingSync(false, key);
+  accounts = accounts.filter((account) => accountKey(account) !== key);
+  if (accounts.length) {
+    await setCurrent(accounts[0]);
+    return true;
+  }
+  removeItem(ACCOUNTS_KEY);
   removeItem(DETAILS_KEY);
-  setPendingSync(false);
   details = defaults;
   signedIn = false;
   notify();
+  return false;
 }
 
 /** Decodes a base64 string, or returns null when it isn't valid base64. */
