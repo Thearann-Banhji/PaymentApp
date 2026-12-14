@@ -25,21 +25,27 @@ export function useUnpaidInvoices() {
   const lastLoaded = useRef(0);
   const [error, setError] = useState(false);
 
-  const fetchInvoices = useCallback(
-    () =>
-      loadForAccounts(accounts, (account) => getCustomerInvoices(account.institute, account.id))
-        .then((items) => {
-          lastLoaded.current = Date.now();
-          setInvoices(items);
-          setError(false);
-        })
-        .catch((err) => {
-          console.error("Unable to load invoices.", err);
-          setError(true);
-        })
-        .finally(() => setLoading(false)),
-    [accounts],
-  );
+  // Numbers each load: the account list can change while one is in flight (it
+  // fills in from Telegram's cloud copy at launch), and a slower, older load
+  // must not overwrite the newer one with fewer customers.
+  const latestRequest = useRef(0);
+  const fetchInvoices = useCallback(() => {
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
+    return loadForAccounts(accounts, (account) => getCustomerInvoices(account.institute, account.id))
+      .then((items) => {
+        if (!isLatest()) return;
+        lastLoaded.current = Date.now();
+        setInvoices(items);
+        setError(false);
+      })
+      .catch((err) => {
+        if (!isLatest()) return;
+        console.error("Unable to load invoices.", err);
+        setError(true);
+      })
+      .finally(() => isLatest() && setLoading(false));
+  }, [accounts]);
 
   useEffect(() => {
     fetchInvoices();
