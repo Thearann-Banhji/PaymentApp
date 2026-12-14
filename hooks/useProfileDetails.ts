@@ -70,6 +70,10 @@ export function reloadProfileDetails() {
         .map((item) => normalize(item, defaults))
         .filter((item) => item.id && item.institute)
     : [];
+  // A list merged from another device may still hold accounts signed out here.
+  const hidden = hiddenKeys();
+  const currentKey = signedIn ? accountKey(details) : "";
+  accounts = accounts.filter((a) => accountKey(a) === currentKey || !hidden.includes(accountKey(a)));
   // Older installs saved only the current profile: start the list with it.
   if (signedIn && details.id && !accounts.some((a) => accountKey(a) === accountKey(details))) {
     accounts = [...accounts, details];

@@ -10,25 +10,71 @@ import { cloudGetMany, cloudRemove, cloudSet } from "./telegram";
 const isWeb = Platform.OS === "web";
 
 /** Keys also backed up to Telegram CloudStorage (Telegram may clear localStorage on close). */
-const CLOUD_KEYS = new Set(["profile.json", "profile-accounts.json", "profile-hidden.json", "profile-pending.json", "theme.json"]);
+const CLOUD_KEYS = new Set([
+  "profile.json",
+  "profile-accounts.json",
+  "profile-hidden.json",
+  "profile-pending.json",
+  "theme.json",
+]);
 
 /**
- * Inside Telegram, restores backed-up keys that localStorage lost. Call before
- * the first render; resolves quickly outside Telegram.
+ * Lists kept on every device of the Telegram user: local and cloud copies are
+ * merged, so an account added on another device (or a list this device saved
+ * before the cloud caught up) is never dropped. Value = identity of an entry.
  */
-export async function restoreFromCloud() {
-  if (!isWeb) return;
+const MERGED_LISTS: Record<string, (entry: unknown) => string> = {
+  "profile-accounts.json": (entry) => {
+    const item = (entry ?? {}) as { institute?: unknown; id?: unknown };
+    return `${String(item.institute ?? "")}:${String(item.id ?? "")}`;
+  },
+};
+
+/** Union of two JSON lists by identity; null when `local` already holds every entry. */
+function mergeLists(local: string, cloud: string, identity: (entry: unknown) => string) {
+  try {
+    const mine = JSON.parse(local);
+    const theirs = JSON.parse(cloud);
+    if (!Array.isArray(mine) || !Array.isArray(theirs)) return null;
+    const known = new Set(mine.map(identity));
+    const added = theirs.filter((entry) => !known.has(identity(entry)));
+    return added.length ? JSON.stringify([...mine, ...added]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Inside Telegram, restores backed-up keys that localStorage lost and merges
+ * the account lists with the cloud copy. Resolves true when anything changed,
+ * so the caller can reload the profile. Resolves quickly outside Telegram.
+ */
+export async function restoreFromCloud(timeoutMs?: number): Promise<boolean> {
+  if (!isWeb) return false;
   const storage = webStorage();
-  if (!storage) return;
-  const missing = [...CLOUD_KEYS].filter((key) => storage.getItem(key) === null);
-  const values = await cloudGetMany(missing);
+  if (!storage) return false;
+  const values = await cloudGetMany([...CLOUD_KEYS], timeoutMs);
+  let changed = false;
   for (const [key, value] of Object.entries(values)) {
     try {
-      storage.setItem(key, value);
+      const local = storage.getItem(key);
+      if (local === null) {
+        storage.setItem(key, value);
+        changed = true;
+        continue;
+      }
+      const merged = MERGED_LISTS[key] && mergeLists(local, value, MERGED_LISTS[key]);
+      if (merged) {
+        storage.setItem(key, merged);
+        // Send the union back, so the other devices get this one's entries too.
+        void cloudSet(key, merged);
+        changed = true;
+      }
     } catch {
       // Ignore; the app falls back to sign-in.
     }
   }
+  return changed;
 }
 
 /** Waits until a backed-up key reaches Telegram CloudStorage (no-op elsewhere). */

@@ -38,9 +38,13 @@ export default function RootLayout() {
     restored.finally(() => {
       setReady(true);
       telegramReady();
-      // Retry a Telegram-id save that failed earlier (no-op once saved), then
-      // load every customer linked to this Telegram user.
-      void linkTelegramToCustomer().finally(syncTelegramAccounts);
+      // The first cloud read gives up quickly so the app opens fast; read again
+      // with more time, so a slow first read doesn't leave accounts out.
+      void restoreFromCloud(10_000)
+        .then((changed) => changed && reloadProfileDetails())
+        // Retry a Telegram-id save that failed earlier (no-op once saved), then
+        // load every customer linked to this Telegram user.
+        .finally(() => linkTelegramToCustomer().finally(syncTelegramAccounts));
     });
   }, []);
 

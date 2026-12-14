@@ -95,6 +95,18 @@ export function getInitData(): string | null {
   return getTelegram()?.initData || null;
 }
 
+let startParamUsed = false;
+
+/**
+ * The `startapp` sign-in code, handed out only once per launch: Telegram keeps
+ * it for the whole session, so reading it again would re-sign-in that customer.
+ */
+export function takeStartParam(): string | undefined {
+  if (startParamUsed) return undefined;
+  startParamUsed = true;
+  return getStartParam();
+}
+
 /** The `startapp` parameter of a t.me/<bot>/<app>?startapp=… link, if any. */
 export function getStartParam(): string | undefined {
   const app = getTelegram();

@@ -32,7 +32,7 @@ import { useTheme, useThemedStyles, type AccentColors } from '../theme/ThemeProv
 import { showAlert } from '../services/dialog';
 import { fetchCustomerContact } from '../services/customers';
 import { linkTelegramToCustomer } from '../services/telegramLink';
-import { canScanWithTelegram, getStartParam, getTelegram, scanQrWithTelegram } from '../services/telegram';
+import { canScanWithTelegram, getTelegram, scanQrWithTelegram, takeStartParam } from '../services/telegram';
 
 export default function SignInScreen() {
   const { colors: c } = useTheme();
@@ -90,7 +90,8 @@ export default function SignInScreen() {
   const adding = signedIn && add === '1';
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   useTelegramBackButton(adding, close);
-  const [startParam] = useState(getStartParam);
+  // "Add account" scans a new code; it never reuses the launch link's code.
+  const [startParam] = useState(() => (add === '1' ? undefined : takeStartParam()));
   const code = codeParam ?? startParam;
   useEffect(() => {
     // Deferred so the handler's state updates happen outside the effect body.
