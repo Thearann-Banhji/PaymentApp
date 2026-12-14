@@ -19,7 +19,6 @@ export default function InvoicesScreen() {
 
   return (
     <RangeListScreen
-      eyebrow={t.invoices.eyebrow}
       title={t.tabs.invoices}
       subtitle={t.invoices.subtitle}
       emptyText={t.invoices.empty}

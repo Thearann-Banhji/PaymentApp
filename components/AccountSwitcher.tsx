@@ -123,21 +123,20 @@ export function AccountSwitcher({ children }: { children?: ReactNode }) {
         accessibilityRole="button"
         accessibilityLabel={t.profile.switchAccount}
         onPress={() => setOpen(true)}
-        style={({ pressed }) => pressed && styles.pressed}
+        style={({ pressed }) => [styles.trigger, pressed && styles.pressed]}
       >
         {children ?? (
           <View style={styles.pill}>
+            <Text numberOfLines={1} style={styles.pillName}>
+              {profile.name || profile.id}
+            </Text>
             <View style={styles.pillAvatar}>
               {photo ? (
                 <Image source={{ uri: photo }} style={styles.photo} />
               ) : (
-                <Ionicons name="person" size={14} color={c.primary} />
+                <Ionicons name="person" size={24} color={c.primary} />
               )}
             </View>
-            <Text numberOfLines={1} style={styles.pillName}>
-              {profile.name || profile.id}
-            </Text>
-            <Ionicons name="chevron-down" size={14} color="#6f84a8" />
           </View>
         )}
       </Pressable>
@@ -172,30 +171,28 @@ const createStyles = (c: AccentColors) =>
     copy: { flex: 1, marginHorizontal: 12 },
     name: { color: '#142c54', fontSize: 15, fontWeight: '700' },
     caption: { color: '#8295b5', fontSize: 12, marginTop: 2 },
+    trigger: { flexShrink: 1, maxWidth: '62%' },
     pill: {
       alignItems: 'center',
-      alignSelf: 'flex-end',
       backgroundColor: '#ffffff',
       borderColor: '#e0eafa',
-      borderRadius: 16,
+      borderRadius: 26,
       borderWidth: 1,
       flexDirection: 'row',
-      gap: 6,
-      maxWidth: 200,
-      paddingLeft: 4,
-      paddingRight: 10,
+      paddingLeft: 14,
+      paddingRight: 4,
       paddingVertical: 4,
     },
+    pillName: { color: '#142c54', flexShrink: 1, fontSize: 14, fontWeight: '700', marginRight: 8 },
     pillAvatar: {
       alignItems: 'center',
       backgroundColor: c.soft,
-      borderRadius: 12,
-      height: 24,
+      borderRadius: 21,
+      height: 42,
       justifyContent: 'center',
       overflow: 'hidden',
-      width: 24,
+      width: 42,
     },
-    pillName: { color: '#142c54', flexShrink: 1, fontSize: 12, fontWeight: '700' },
     backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(16, 40, 79, 0.35)' },
     sheet: {
       backgroundColor: '#ffffff',
@@ -220,3 +217,26 @@ const createStyles = (c: AccentColors) =>
     sheetTitle: { color: '#10284f', fontSize: 17, fontWeight: '700' },
     sheetList: { marginBottom: 4 },
   });
+
+/** The header every tab shares: page title on the left, account switcher on the right. */
+export function TabHeader({ title }: { title: string }) {
+  return (
+    <View style={headerStyles.header}>
+      <Text numberOfLines={1} style={headerStyles.title}>
+        {title}
+      </Text>
+      <AccountSwitcher />
+    </View>
+  );
+}
+
+const headerStyles = StyleSheet.create({
+  header: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'space-between',
+    marginBottom: 22,
+  },
+  title: { color: '#10284f', flexShrink: 1, fontSize: 18, fontWeight: '700' },
+});

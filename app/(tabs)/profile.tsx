@@ -17,7 +17,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AccountList } from '../../components/AccountSwitcher';
+import { AccountList, TabHeader } from '../../components/AccountSwitcher';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 import {
   getProfileDetails,
@@ -181,9 +181,8 @@ export default function ProfileScreen() {
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <LinearGradient colors={['#f5f9ff', '#edf5ff']} style={styles.background}>
         <ScrollView contentContainerStyle={styles.content}>
+          <TabHeader title={t.tabs.profile} />
           <LanguageSwitcher />
-          <Text style={styles.eyebrow}>{t.profile.eyebrow}</Text>
-          <Text style={styles.title}>{t.tabs.profile}</Text>
           <Text style={styles.subtitle}>{t.profile.subtitle}</Text>
 
           <View style={styles.profileCard}>
@@ -374,8 +373,6 @@ const createStyles = (c: AccentColors) =>
   safeArea: { backgroundColor: '#f5f9ff', flex: 1 },
   background: { flex: 1, justifyContent: 'space-between' },
   content: { padding: 22 },
-  eyebrow: { color: '#7489ad', fontSize: 11, fontWeight: '700', letterSpacing: 1.1, marginTop: 14 },
-  title: { color: '#10284f', fontSize: 28, fontWeight: '700', marginTop: 6 },
   subtitle: { color: '#7489ad', fontSize: 14, lineHeight: 21, marginTop: 7 },
   profileCard: {
     alignItems: 'center',

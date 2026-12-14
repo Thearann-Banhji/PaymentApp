@@ -1,9 +1,7 @@
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -12,12 +10,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AccountSwitcher } from "../../components/AccountSwitcher";
+import { TabHeader } from "../../components/AccountSwitcher";
 import { InvoiceSummaryCard } from "../../components/home/InvoiceSummaryCard";
 import { PaymentSheet } from "../../components/home/PaymentSheet";
 import { onPaymentRequest } from "../../hooks/payRequest";
-import { useProfileDetails } from "../../hooks/useProfileDetails";
-import { useProfilePhoto } from "../../hooks/useProfilePhoto";
 import { useUnpaidInvoices } from "../../hooks/useUnpaidInvoices";
 import { useLanguage } from "../../i18n/LanguageProvider";
 import { isTelegram } from "../../services/telegram";
@@ -33,8 +29,6 @@ export default function HomeScreen() {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { t, formatDate, formatAmount } = useLanguage();
-  const photo = useProfilePhoto();
-  const profile = useProfileDetails();
   const { invoices, loading, error, retry, refresh, refreshing, totalAmount } =
     useUnpaidInvoices();
   const [selectedReference, setSelectedReference] = useState<string>();
@@ -69,25 +63,7 @@ export default function HomeScreen() {
             /> : undefined
           }
         >
-          <View style={styles.header}>
-            <View style={styles.headerCopy}>
-              <Text style={styles.title}>{t.home.greeting}</Text>
-            </View>
-            <AccountSwitcher>
-              <View style={styles.headerProfile}>
-              <Text numberOfLines={1} style={styles.headerName}>
-                {profile.name}
-              </Text>
-              <View style={styles.headerAvatar}>
-                {photo ? (
-                  <Image source={{ uri: photo }} style={styles.headerPhoto} />
-                ) : (
-                  <Ionicons name="person" size={24} color={c.primary} />
-                )}
-              </View>
-              </View>
-            </AccountSwitcher>
-          </View>
+          <TabHeader title={t.home.greeting} />
 
           {!loading && !error && (
             <InvoiceSummaryCard
@@ -184,47 +160,6 @@ const createStyles = (c: AccentColors) =>
     safeArea: { flex: 1, backgroundColor: "#f5f9ff" },
     background: { flex: 1 },
     content: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
-    header: {
-      alignItems: "center",
-      flexDirection: "row",
-      justifyContent: "space-between",
-      marginBottom: 22,
-    },
-    title: {
-      color: "#10284f",
-      fontSize: 18,
-      fontWeight: "700",
-    },
-    headerCopy: { flexShrink: 1, marginRight: 12 },
-    headerProfile: {
-      alignItems: "center",
-      backgroundColor: "#ffffff",
-      borderColor: "#e0eafa",
-      borderRadius: 26,
-      borderWidth: 1,
-      flexDirection: "row",
-      maxWidth: "55%",
-      paddingLeft: 14,
-      paddingRight: 4,
-      paddingVertical: 4,
-    },
-    headerName: {
-      color: "#142c54",
-      flexShrink: 1,
-      fontSize: 14,
-      fontWeight: "700",
-      marginRight: 8,
-    },
-    headerAvatar: {
-      alignItems: "center",
-      backgroundColor: c.soft,
-      borderRadius: 21,
-      height: 42,
-      justifyContent: "center",
-      overflow: "hidden",
-      width: 42,
-    },
-    headerPhoto: { height: "100%", width: "100%" },
     invoiceCard: {
       backgroundColor: c.soft,
       borderColor: c.border,

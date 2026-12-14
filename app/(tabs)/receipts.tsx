@@ -16,7 +16,6 @@ export default function ReceiptsScreen() {
 
   return (
     <RangeListScreen
-      eyebrow={t.receipts.eyebrow}
       title={t.tabs.receipts}
       subtitle={t.receipts.subtitle}
       emptyText={t.receipts.empty}

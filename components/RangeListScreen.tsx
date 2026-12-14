@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactElement } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AccountSwitcher } from "./AccountSwitcher";
+import { TabHeader } from "./AccountSwitcher";
 import { useRangeList } from "../hooks/useRangeList";
 import type { DateRange } from "../services/dateRange";
 import { ListStatus } from "./ListStatus";
@@ -11,7 +11,6 @@ import { useTheme } from "../theme/ThemeProvider";
 import { isTelegram } from "../services/telegram";
 
 type Props<T> = {
-  eyebrow: string;
   title: string;
   subtitle: string;
   emptyText: string;
@@ -24,7 +23,6 @@ type Props<T> = {
 const pullToRefresh = !isTelegram();
 
 export function RangeListScreen<T>({
-  eyebrow,
   title,
   subtitle,
   emptyText,
@@ -49,9 +47,7 @@ export function RangeListScreen<T>({
             /> : undefined
           }
         >
-          <AccountSwitcher />
-          <Text style={styles.eyebrow}>{eyebrow}</Text>
-          <Text style={styles.title}>{title}</Text>
+          <TabHeader title={title} />
           <Text style={styles.subtitle}>{subtitle}</Text>
 
           <RangeFilter value={range} onChange={selectRange} />
@@ -68,13 +64,5 @@ const styles = StyleSheet.create({
   safeArea: { backgroundColor: "#f5f9ff", flex: 1 },
   background: { flex: 1 },
   content: { padding: 22 },
-  eyebrow: {
-    color: "#7489ad",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1.1,
-    marginTop: 14,
-  },
-  title: { color: "#10284f", fontSize: 28, fontWeight: "700", marginTop: 6 },
   subtitle: { color: "#7489ad", fontSize: 14, lineHeight: 21, marginTop: 7 },
 });
