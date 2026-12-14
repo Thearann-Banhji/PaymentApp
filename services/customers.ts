@@ -99,3 +99,30 @@ export async function updateCustomerTelegramId(
     throw new Error(`Customer Telegram update failed (${body.statusCode ?? response.status})`);
   }
 }
+
+export type TelegramAccount = {
+  id: string;
+  institute: string;
+  name: string;
+  alternativeName: string;
+  phone: string;
+};
+
+/**
+ * Customers (in any institute) linked to the Telegram user who opened the Mini App.
+ * The server reads the user from the signed `initData`, never from a plain id.
+ */
+export async function fetchTelegramAccounts(initData: string): Promise<TelegramAccount[]> {
+  const response = await fetch(`${API_URL}/entity-customer/customer/telegram/accounts`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ initData }),
+  });
+  if (!response.ok) throw new Error(`Telegram accounts request failed (${response.status})`);
+  const body = (await response.json()) as { data?: unknown };
+  if (!Array.isArray(body.data)) return [];
+  return body.data.filter(
+    (item): item is TelegramAccount =>
+      !!item && typeof item.id === "string" && typeof item.institute === "string",
+  );
+}

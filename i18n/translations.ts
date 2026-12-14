@@ -135,6 +135,7 @@ const en = {
     signOut: 'Sign Out',
     accounts: 'Accounts',
     addAccount: 'Add account',
+    switchAccount: 'Switch account',
   },
 };
 
@@ -275,6 +276,7 @@ const km: Translation = {
     signOut: 'ចាកចេញ',
     accounts: 'គណនីទាំងអស់',
     addAccount: 'បន្ថែមគណនី',
+    switchAccount: 'ប្ដូរគណនី',
   },
 };
 

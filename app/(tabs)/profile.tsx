@@ -17,25 +17,20 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccountList } from '../../components/AccountSwitcher';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 import {
-  accountKey,
   getProfileDetails,
   hasPendingSync,
   saveProfileDetails,
   setPendingSync,
   signOut,
-  switchAccount,
-  useAccounts,
   useProfileDetails,
-  type ProfileDetails,
 } from '../../hooks/useProfileDetails';
-import { linkTelegramToCustomer } from '../../services/telegramLink';
 import { fetchCustomerContact, isNetworkError, updateCustomerContact } from '../../services/customers';
 import {
   pickProfilePhoto,
   removeProfilePhoto,
-  usePhotoFor,
   useProfilePhoto,
 } from '../../hooks/useProfilePhoto';
 import { useLanguage } from '../../i18n/LanguageProvider';
@@ -57,50 +52,6 @@ function localDigits(phone: string) {
   return local.replace(/^0+/, '');
 }
 
-/** One saved customer in the account list; tapping it switches to that customer. */
-function AccountRow({ account, current }: { account: ProfileDetails; current: boolean }) {
-  const { colors: c } = useTheme();
-  const styles = useThemedStyles(createStyles);
-  const key = accountKey(account);
-  const photo = usePhotoFor(key);
-  const select = async () => {
-    if (current) return;
-    try {
-      await switchAccount(key);
-      void linkTelegramToCustomer();
-    } catch (error) {
-      console.error('Unable to switch account.', error);
-    }
-  };
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ checked: current }}
-      onPress={select}
-      style={({ pressed }) => [styles.accountRow, pressed && styles.avatarPressed]}
-    >
-      <View style={styles.accountAvatar}>
-        {photo ? (
-          <Image source={{ uri: photo }} style={styles.avatarImage} />
-        ) : (
-          <Ionicons name="person" size={20} color={c.primary} />
-        )}
-      </View>
-      <View style={styles.accountCopy}>
-        <Text numberOfLines={1} style={styles.accountName}>
-          {account.name || account.id}
-        </Text>
-        {!!(account.contract || account.alternativeName) && (
-          <Text numberOfLines={1} style={styles.label}>
-            {account.contract || account.alternativeName}
-          </Text>
-        )}
-      </View>
-      {current && <Ionicons name="checkmark-circle" size={22} color={c.primary} />}
-    </Pressable>
-  );
-}
-
 export default function ProfileScreen() {
   const { colors: c, themeName, setTheme } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -108,8 +59,6 @@ export default function ProfileScreen() {
   const { t } = useLanguage();
   const photo = useProfilePhoto();
   const profile = useProfileDetails();
-  const accounts = useAccounts();
-  const currentKey = accountKey(profile);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftAltName, setDraftAltName] = useState('');
@@ -287,25 +236,7 @@ export default function ProfileScreen() {
 
           <View style={styles.themeCard}>
             <Text style={styles.label}>{t.profile.accounts}</Text>
-            {accounts.map((account) => (
-              <AccountRow
-                key={accountKey(account)}
-                account={account}
-                current={accountKey(account) === currentKey}
-              />
-            ))}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push('/sign-in?add=1')}
-              style={({ pressed }) => [styles.accountRow, pressed && styles.avatarPressed]}
-            >
-              <View style={styles.accountAvatar}>
-                <Ionicons name="add" size={22} color={c.primary} />
-              </View>
-              <Text style={[styles.accountName, styles.accountCopy, { color: c.primary }]}>
-                {t.profile.addAccount}
-              </Text>
-            </Pressable>
+            <AccountList />
           </View>
 
           <View style={styles.themeCard}>
@@ -580,18 +511,6 @@ const createStyles = (c: AccentColors) =>
     height: 50,
     justifyContent: 'center',
   },
-  accountRow: { alignItems: 'center', flexDirection: 'row', marginTop: 12 },
-  accountAvatar: {
-    alignItems: 'center',
-    backgroundColor: c.soft,
-    borderRadius: 19,
-    height: 38,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: 38,
-  },
-  accountCopy: { flex: 1, marginHorizontal: 12 },
-  accountName: { color: '#142c54', fontSize: 15, fontWeight: '700' },
   signOutPressed: { opacity: 0.78 },
   signOutText: { color: '#c73c4c', fontSize: 14, fontWeight: '700', marginLeft: 9 },
 });

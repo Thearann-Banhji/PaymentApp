@@ -90,6 +90,11 @@ export function getTelegramUserId(): string | null {
   return id ? String(id) : null;
 }
 
+/** Telegram's signed launch data; the server checks it to trust the user id. Null outside Telegram. */
+export function getInitData(): string | null {
+  return getTelegram()?.initData || null;
+}
+
 /** The `startapp` parameter of a t.me/<bot>/<app>?startapp=… link, if any. */
 export function getStartParam(): string | undefined {
   const app = getTelegram();

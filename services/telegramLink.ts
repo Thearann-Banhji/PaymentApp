@@ -1,7 +1,7 @@
-import { getProfileDetails, isSignedIn } from "../hooks/useProfileDetails";
-import { updateCustomerTelegramId } from "./customers";
+import { getProfileDetails, isSignedIn, mergeAccounts } from "../hooks/useProfileDetails";
+import { fetchTelegramAccounts, updateCustomerTelegramId } from "./customers";
 import { getJson, getItem, setJson } from "./storage";
-import { getTelegramUserId } from "./telegram";
+import { getInitData, getTelegramUserId } from "./telegram";
 
 // JSON list of "<institute>:<customer>:<telegram id>" already saved to the API,
 // so each customer is sent once even when the user switches between accounts.
@@ -32,5 +32,20 @@ export async function linkTelegramToCustomer() {
     setJson(LINKED_KEY, [...linkedMarkers().filter((item) => item !== marker), marker]);
   } catch (error) {
     console.warn("Unable to save Telegram id on customer.", error);
+  }
+}
+
+/**
+ * Inside Telegram, loads every customer already linked to this Telegram user and
+ * adds them to the account list, signing in with the first when nobody is
+ * signed in. Never throws: offline or an older server just leaves the list as is.
+ */
+export async function syncTelegramAccounts() {
+  const initData = getInitData();
+  if (!initData) return;
+  try {
+    await mergeAccounts(await fetchTelegramAccounts(initData));
+  } catch (error) {
+    console.warn("Unable to load Telegram accounts.", error);
   }
 }

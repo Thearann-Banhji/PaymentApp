@@ -10,7 +10,7 @@ import { cloudGetMany, cloudRemove, cloudSet } from "./telegram";
 const isWeb = Platform.OS === "web";
 
 /** Keys also backed up to Telegram CloudStorage (Telegram may clear localStorage on close). */
-const CLOUD_KEYS = new Set(["profile.json", "profile-accounts.json", "profile-pending.json", "theme.json"]);
+const CLOUD_KEYS = new Set(["profile.json", "profile-accounts.json", "profile-hidden.json", "profile-pending.json", "theme.json"]);
 
 /**
  * Inside Telegram, restores backed-up keys that localStorage lost. Call before

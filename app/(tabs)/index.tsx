@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AccountSwitcher } from "../../components/AccountSwitcher";
 import { InvoiceSummaryCard } from "../../components/home/InvoiceSummaryCard";
 import { PaymentSheet } from "../../components/home/PaymentSheet";
 import { onPaymentRequest } from "../../hooks/payRequest";
@@ -32,7 +32,6 @@ const pullToRefresh = !isTelegram();
 export default function HomeScreen() {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(createStyles);
-  const router = useRouter();
   const { t, formatDate, formatAmount } = useLanguage();
   const photo = useProfilePhoto();
   const profile = useProfileDetails();
@@ -74,12 +73,8 @@ export default function HomeScreen() {
             <View style={styles.headerCopy}>
               <Text style={styles.title}>{t.home.greeting}</Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.home.openProfile}
-              onPress={() => router.push("/profile")}
-              style={styles.headerProfile}
-            >
+            <AccountSwitcher>
+              <View style={styles.headerProfile}>
               <Text numberOfLines={1} style={styles.headerName}>
                 {profile.name}
               </Text>
@@ -90,7 +85,8 @@ export default function HomeScreen() {
                   <Ionicons name="person" size={24} color={c.primary} />
                 )}
               </View>
-            </Pressable>
+              </View>
+            </AccountSwitcher>
           </View>
 
           {!loading && !error && (

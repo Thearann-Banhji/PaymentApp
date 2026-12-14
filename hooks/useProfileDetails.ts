@@ -16,6 +16,8 @@ export type ProfileDetails = {
 const DETAILS_KEY = "profile.json";
 // Every customer signed in on this device (one Telegram user may pay for several).
 const ACCOUNTS_KEY = "profile-accounts.json";
+// JSON list of account keys signed out here; the Telegram sync doesn't re-add them.
+const HIDDEN_KEY = "profile-hidden.json";
 // JSON list of account keys whose offline edit still has to be sent.
 const PENDING_KEY = "profile-pending.json";
 const FIELDS = ["id", "institute", "contract", "contractId", "phone", "name", "alternativeName"] as const;
@@ -110,9 +112,55 @@ export async function saveProfileDetails(next: Partial<ProfileDetails>) {
  * already on this device keeps its saved name/phone unless the code has new ones.
  */
 export async function addAccount(profile: ProfileDetails) {
+  setHidden(accountKey(profile), false);
   const known = accounts.find((account) => accountKey(account) === accountKey(profile));
   const filled = Object.fromEntries(Object.entries(profile).filter(([, value]) => value !== ""));
   await setCurrent({ ...defaults, ...known, ...filled });
+}
+
+/**
+ * Adds accounts found on the server (e.g. every customer linked to this Telegram
+ * user) without changing the current one; saved name/phone of known accounts
+ * are filled in only where empty. When nobody is signed in, the first becomes current.
+ */
+export async function mergeAccounts(found: Partial<ProfileDetails>[]) {
+  const hidden = hiddenKeys();
+  const incoming = found
+    .map((item) => normalize(item, defaults))
+    .filter((item) => item.id && item.institute && !hidden.includes(accountKey(item)));
+  if (!incoming.length) return;
+  let changed = false;
+  const next = [...accounts];
+  for (const item of incoming) {
+    const index = next.findIndex((account) => accountKey(account) === accountKey(item));
+    if (index === -1) {
+      next.push(item);
+      changed = true;
+      continue;
+    }
+    const known = next[index];
+    const filled = { ...known };
+    for (const field of FIELDS) if (!filled[field] && item[field]) filled[field] = item[field];
+    if (FIELDS.some((field) => filled[field] !== known[field])) {
+      next[index] = filled;
+      changed = true;
+    }
+  }
+  if (!signedIn) {
+    accounts = next;
+    await setCurrent(next[0]);
+    return;
+  }
+  if (!changed) return;
+  accounts = next;
+  const current = accounts.find((account) => accountKey(account) === accountKey(details));
+  if (current && current !== details) {
+    await setCurrent(current);
+    return;
+  }
+  setJson(ACCOUNTS_KEY, accounts);
+  notify();
+  await flushToCloud(ACCOUNTS_KEY);
 }
 
 /** Makes another saved account the current one. */
@@ -126,6 +174,16 @@ const getAccounts = () => accounts;
 /** All accounts signed in on this device, the current one included. */
 export function useAccounts() {
   return useSyncExternalStore(subscribe, getAccounts);
+}
+
+function hiddenKeys(): string[] {
+  const saved = getJson<unknown>(HIDDEN_KEY);
+  return Array.isArray(saved) ? saved.filter((key): key is string => typeof key === "string") : [];
+}
+
+function setHidden(key: string, hidden: boolean) {
+  const others = hiddenKeys().filter((item) => item !== key);
+  setJson(HIDDEN_KEY, hidden ? [...others, key] : others);
 }
 
 function pendingKeys(): string[] {
@@ -166,6 +224,8 @@ export function useSignedIn() {
 export async function signOut(): Promise<boolean> {
   const key = accountKey(details);
   setPendingSync(false, key);
+  // Stays signed out even though the server still links it to this Telegram user.
+  setHidden(key, true);
   accounts = accounts.filter((account) => accountKey(account) !== key);
   if (accounts.length) {
     await setCurrent(accounts[0]);

@@ -2,6 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactElement } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AccountSwitcher } from "./AccountSwitcher";
 import { useRangeList } from "../hooks/useRangeList";
 import type { DateRange } from "../services/dateRange";
 import { ListStatus } from "./ListStatus";
@@ -48,6 +49,7 @@ export function RangeListScreen<T>({
             /> : undefined
           }
         >
+          <AccountSwitcher />
           <Text style={styles.eyebrow}>{eyebrow}</Text>
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
