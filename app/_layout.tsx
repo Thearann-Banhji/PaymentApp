@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { reloadProfileDetails } from '../hooks/useProfileDetails';
 import { LanguageProvider } from '../i18n/LanguageProvider';
+import { reloadIfOutdated } from '../services/appUpdate';
 import { restoreFromCloud } from '../services/storage';
 import { linkTelegramToCustomer, syncTelegramAccounts } from '../services/telegramLink';
 import { initTelegram, isTelegram, telegramReady } from '../services/telegram';
@@ -11,6 +12,8 @@ import { ThemeProvider } from '../theme/ThemeProvider';
 
 // Inside Telegram: expand to full height, match header colours.
 initTelegram('#f5f9ff');
+// A webview may start a saved old page; switch to the current build if so.
+void reloadIfOutdated();
 
 /** Shown instead of a blank screen when a render error escapes a route. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
