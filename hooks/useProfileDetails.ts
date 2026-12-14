@@ -124,51 +124,6 @@ export async function addAccount(profile: ProfileDetails) {
   await setCurrent({ ...defaults, ...known, ...filled });
 }
 
-/**
- * Adds accounts found on the server (e.g. every customer linked to this Telegram
- * user) without changing the current one; saved name/phone of known accounts
- * are filled in only where empty. When nobody is signed in, the first becomes current.
- */
-export async function mergeAccounts(found: Partial<ProfileDetails>[]) {
-  const hidden = hiddenKeys();
-  const incoming = found
-    .map((item) => normalize(item, defaults))
-    .filter((item) => item.id && item.institute && !hidden.includes(accountKey(item)));
-  if (!incoming.length) return;
-  let changed = false;
-  const next = [...accounts];
-  for (const item of incoming) {
-    const index = next.findIndex((account) => accountKey(account) === accountKey(item));
-    if (index === -1) {
-      next.push(item);
-      changed = true;
-      continue;
-    }
-    const known = next[index];
-    const filled = { ...known };
-    for (const field of FIELDS) if (!filled[field] && item[field]) filled[field] = item[field];
-    if (FIELDS.some((field) => filled[field] !== known[field])) {
-      next[index] = filled;
-      changed = true;
-    }
-  }
-  if (!signedIn) {
-    accounts = next;
-    await setCurrent(next[0]);
-    return;
-  }
-  if (!changed) return;
-  accounts = next;
-  const current = accounts.find((account) => accountKey(account) === accountKey(details));
-  if (current && current !== details) {
-    await setCurrent(current);
-    return;
-  }
-  setJson(ACCOUNTS_KEY, accounts);
-  notify();
-  await flushToCloud(ACCOUNTS_KEY);
-}
-
 /** Makes another saved account the current one. */
 export async function switchAccount(key: string) {
   const account = accounts.find((item) => accountKey(item) === key);
